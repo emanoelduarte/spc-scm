@@ -1070,29 +1070,26 @@ class AccountsPayableReportsRepository extends DbConnection
          * CHAVE ÚNICA DO FORNECEDOR
          * =====================================================
          *
-         * CNPJ tem prioridade.
+         * O ID do fornecedor tem prioridade.
          *
-         * Isso permite que:
-         *
-         * NF-e da Empresa X
-         * +
-         * Compra manual da Empresa X
-         *
-         * apareçam como um único fornecedor.
+         * Assim, vários CNPJs vinculados ao mesmo fornecedor
+         * são consolidados sob uma única identidade financeira.
+         * O CNPJ fica apenas como fallback para documentos ainda
+         * não vinculados a um fornecedor cadastrado.
          */
             $supplierKeyExpression = "
             CASE
-
-                WHEN {$supplierTaxExpression} <> ''
-                THEN CONCAT(
-                    'tax:',
-                    {$supplierTaxExpression}
-                )
 
                 WHEN pd.adms_daman_supplier_id IS NOT NULL
                 THEN CONCAT(
                     'supplier:',
                     pd.adms_daman_supplier_id
+                )
+
+                WHEN {$supplierTaxExpression} <> ''
+                THEN CONCAT(
+                    'tax:',
+                    {$supplierTaxExpression}
                 )
 
                 ELSE 'unknown'
@@ -1174,8 +1171,8 @@ class AccountsPayableReportsRepository extends DbConnection
 
                 MAX(
                     COALESCE(
-                        nfe.issuer_name,
                         supplier.legal_name,
+                        nfe.issuer_name,
                         'Fornecedor não identificado'
                     )
                 ) AS supplier_name,
@@ -1583,23 +1580,24 @@ class AccountsPayableReportsRepository extends DbConnection
 
 
         /*
-        * Mesma chave utilizada no relatório principal.
+        * Mesma identidade canônica utilizada no relatório principal:
+        * supplier:ID primeiro; CNPJ apenas como fallback.
         */
         $supplierKeyExpression = "
             CASE
-
-                WHEN {$supplierTaxExpression} <> ''
-
-                THEN CONCAT(
-                    'tax:',
-                    {$supplierTaxExpression}
-                )
 
                 WHEN pd.adms_daman_supplier_id IS NOT NULL
 
                 THEN CONCAT(
                     'supplier:',
                     pd.adms_daman_supplier_id
+                )
+
+                WHEN {$supplierTaxExpression} <> ''
+
+                THEN CONCAT(
+                    'tax:',
+                    {$supplierTaxExpression}
                 )
 
                 ELSE 'unknown'
@@ -1616,8 +1614,8 @@ class AccountsPayableReportsRepository extends DbConnection
 
                 MAX(
                     COALESCE(
-                        nfe.issuer_name,
                         supplier.legal_name,
+                        nfe.issuer_name,
                         'Fornecedor não identificado'
                     )
                 ) AS supplier_name,
@@ -2034,22 +2032,26 @@ class AccountsPayableReportsRepository extends DbConnection
         * =====================================================
         * CHAVE DO FORNECEDOR
         * =====================================================
+        *
+        * supplier:ID tem prioridade para que a seleção feita
+        * na interface use exatamente a mesma chave das linhas
+        * da provisão. O CNPJ permanece como fallback.
         */
         $supplierKeyExpression = "
             CASE
-
-                WHEN {$supplierTaxExpression} <> ''
-
-                THEN CONCAT(
-                    'tax:',
-                    {$supplierTaxExpression}
-                )
 
                 WHEN pd.adms_daman_supplier_id IS NOT NULL
 
                 THEN CONCAT(
                     'supplier:',
                     pd.adms_daman_supplier_id
+                )
+
+                WHEN {$supplierTaxExpression} <> ''
+
+                THEN CONCAT(
+                    'tax:',
+                    {$supplierTaxExpression}
                 )
 
                 ELSE CONCAT(
@@ -2191,8 +2193,8 @@ class AccountsPayableReportsRepository extends DbConnection
                     AS supplier_key,
 
                 COALESCE(
-                    nfe.issuer_name,
                     supplier.legal_name,
+                    nfe.issuer_name,
                     'Fornecedor não identificado'
                 ) AS supplier_name,
 

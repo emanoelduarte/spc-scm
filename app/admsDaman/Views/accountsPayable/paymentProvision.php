@@ -523,10 +523,13 @@ $provisionExportQuery =
                         <?php foreach (
                             [
                                 4,
-                                5,
-                                6,
                                 8,
                                 12,
+                                16,
+                                20,
+                                24,
+                                36,
+                                52,
                             ]
                             as $weeksOption
                         ): ?>
