@@ -1938,10 +1938,11 @@ class AccountsPayableReportsRepository extends DbConnection
             'pi.due_date IS NOT NULL',
 
             /*
-            * Somente dentro da janela projetada.
+            * Até o fim da janela projetada.
+            *
+            * O limite inicial só é aplicado quando os
+            * vencidos em aberto NÃO devem entrar (abaixo).
             */
-            'pi.due_date >= :provision_start',
-
             'pi.due_date <= :provision_end',
 
             /*
@@ -1956,9 +1957,6 @@ class AccountsPayableReportsRepository extends DbConnection
 
         $params = [
 
-            'provision_start' =>
-            $start->format('Y-m-d'),
-
             'provision_end' =>
             $end->format('Y-m-d'),
         ];
@@ -1966,36 +1964,92 @@ class AccountsPayableReportsRepository extends DbConnection
 
         /*
         * =====================================================
-        * OBRA
+        * VENCIDOS EM ABERTO
         * =====================================================
+        *
+        * Parcelas com vencimento ANTES da terça inicial e
+        * ainda não quitadas são dinheiro que já deveria ter
+        * saído do caixa. Quando ativado, entram num bloco
+        * "Em atraso" (week_number = 0) antes da Semana 1.
+        *
+        * Desativado: comportamento antigo (só a janela).
         */
-        if (!empty($filters['project_id'])) {
-
-            $conditions[] = "
-                COALESCE(
-                    allocation.adms_daman_project_id,
-                    pd.adms_daman_project_id
-                ) = :project_id
-            ";
+        $includeOverdue =
+            !empty($filters['include_overdue']);
 
 
-            $params['project_id'] =
-                (int) $filters['project_id'];
+        if (!$includeOverdue) {
+
+            $conditions[] =
+                'pi.due_date >= :provision_start';
+
+            /*
+            * Prepared statements nativos: o parâmetro só
+            * pode ser enviado se existir na SQL.
+            */
+            $params['provision_start'] =
+                $start->format('Y-m-d');
         }
 
 
         /*
         * =====================================================
-        * MONTAR WHERE
+        * OBRA
         * =====================================================
         */
-        $where =
-            'WHERE '
-            .
-            implode(
-                ' AND ',
-                $conditions
+        /*
+        * Seleção múltipla (project_ids). A obra considerada é
+        * a do rateio quando existe, senão a do documento: um
+        * documento rateado entre Obra A e Obra B entra só com
+        * a parte de cada obra selecionada.
+        *
+        * Compatibilidade: project_id (uma obra) continua aceito.
+        */
+        $projectIds =
+            $filters['project_ids']
+            ?? (
+                !empty($filters['project_id'])
+                    ? [$filters['project_id']]
+                    : []
             );
+
+        $projectIds =
+            array_values(
+                array_unique(
+                    array_filter(
+                        array_map(
+                            'intval',
+                            (array) $projectIds
+                        ),
+                        static fn(int $id): bool => $id > 0
+                    )
+                )
+            );
+
+
+        if (!empty($projectIds)) {
+
+            $placeholders = [];
+
+            foreach ($projectIds as $index => $projectId) {
+
+                $placeholder =
+                    'project_id_' . $index;
+
+                $placeholders[] =
+                    ':' . $placeholder;
+
+                $params[$placeholder] =
+                    $projectId;
+            }
+
+            $conditions[] = "
+                COALESCE(
+                    allocation.adms_daman_project_id,
+                    pd.adms_daman_project_id
+                ) IN (" . implode(', ', $placeholders) . ")
+            ";
+        }
 
 
         /*
@@ -2061,6 +2115,102 @@ class AccountsPayableReportsRepository extends DbConnection
 
             END
         ";
+
+
+        /*
+        * =====================================================
+        * FILTRO DE FORNECEDOR
+        * =====================================================
+        *
+        * include -> SOMENTE os fornecedores escolhidos.
+        *            Filtrado direto na SQL: os demais não são
+        *            "excluídos", simplesmente não fazem parte
+        *            do relatório pedido.
+        *
+        * exclude -> tratado depois da consulta, para que os
+        *            valores retirados continuem visíveis em
+        *            "Fora da Provisão".
+        *
+        * Compatibilidade: excluded_supplier_keys sem
+        * supplier_mode continua significando "exclude".
+        */
+        $supplierMode =
+            (string) (
+                $filters['supplier_mode']
+                ?? ''
+            );
+
+        $supplierKeys =
+            $this->normalizeExcludedSupplierKeys(
+                $filters['supplier_keys']
+                    ?? []
+            );
+
+        if (
+            $supplierMode === ''
+            &&
+            !empty($filters['excluded_supplier_keys'])
+        ) {
+            $supplierMode = 'exclude';
+
+            $supplierKeys =
+                $this->normalizeExcludedSupplierKeys(
+                    $filters['excluded_supplier_keys']
+                );
+        }
+
+        if (
+            empty($supplierKeys)
+            ||
+            !in_array(
+                $supplierMode,
+                ['include', 'exclude'],
+                true
+            )
+        ) {
+            $supplierMode = 'all';
+
+            $supplierKeys = [];
+        }
+
+
+        if ($supplierMode === 'include') {
+
+            $placeholders = [];
+
+            foreach (
+                $supplierKeys as $index => $supplierKey
+            ) {
+
+                $placeholder =
+                    'supplier_key_' . $index;
+
+                $placeholders[] =
+                    ':' . $placeholder;
+
+                $params[$placeholder] =
+                    $supplierKey;
+            }
+
+            $conditions[] =
+                "({$supplierKeyExpression}) IN ("
+                . implode(', ', $placeholders)
+                . ')';
+        }
+
+
+        /*
+        * =====================================================
+        * MONTAR WHERE
+        * =====================================================
+        */
+        $where =
+            'WHERE '
+            .
+            implode(
+                ' AND ',
+                $conditions
+            );
 
 
         /*
@@ -2406,10 +2556,9 @@ class AccountsPayableReportsRepository extends DbConnection
             * =====================================================
             */
             $excludedSupplierKeys =
-                $this->normalizeExcludedSupplierKeys(
-                    $filters['excluded_supplier_keys']
-                        ?? []
-                );
+                $supplierMode === 'exclude'
+                    ? $supplierKeys
+                    : [];
 
 
             /*
@@ -2418,6 +2567,42 @@ class AccountsPayableReportsRepository extends DbConnection
             * =====================================================
             */
             $weekGroups = [];
+
+
+            /*
+            * Bloco "Em atraso" (week_number = 0).
+            *
+            * start_date / end_date são ajustados depois para
+            * cobrir do vencimento mais antigo até a véspera
+            * da Semana 1 (usado pelas exportações para casar
+            * itens excluídos com o bloco certo).
+            */
+            if ($includeOverdue) {
+
+                $weekGroups[0] = [
+
+                    'week_number' =>
+                    0,
+
+                    'label' =>
+                    'Em atraso',
+
+                    'is_overdue' =>
+                    true,
+
+                    'start_date' =>
+                    null,
+
+                    'end_date' =>
+                    $start->modify('-1 day')->format('Y-m-d'),
+
+                    'total' =>
+                    0.0,
+
+                    'items' =>
+                    [],
+                ];
+            }
 
 
             for (
@@ -2444,6 +2629,12 @@ class AccountsPayableReportsRepository extends DbConnection
 
                     'week_number' =>
                     $weekNumber,
+
+                    'label' =>
+                    'Semana ' . $weekNumber,
+
+                    'is_overdue' =>
+                    false,
 
                     'start_date' =>
                     $weekStart->format(
@@ -2559,24 +2750,35 @@ class AccountsPayableReportsRepository extends DbConnection
                 }
 
 
-                $daysFromStart =
-                    (int) $start
-                        ->diff(
-                            $dueDate
-                        )
-                        ->format('%a');
-
-
                 /*
-                * Como a SQL já restringiu ao intervalo,
-                * o resultado estará entre 0 e weeks*7-1.
+                * Vencido antes da Semana 1 -> "Em atraso".
+                * (A SQL só traz esses quando a opção está ativa.)
                 */
-                $weekNumber =
-                    intdiv(
-                        $daysFromStart,
-                        7
-                    )
-                    + 1;
+                if ($dueDate < $start) {
+
+                    $weekNumber = 0;
+
+                } else {
+
+                    $daysFromStart =
+                        (int) $start
+                            ->diff(
+                                $dueDate
+                            )
+                            ->format('%a');
+
+
+                    /*
+                    * Como a SQL já restringiu ao intervalo,
+                    * o resultado estará entre 0 e weeks*7-1.
+                    */
+                    $weekNumber =
+                        intdiv(
+                            $daysFromStart,
+                            7
+                        )
+                        + 1;
+                }
 
 
                 if (
@@ -2612,6 +2814,61 @@ class AccountsPayableReportsRepository extends DbConnection
                         ?? 'Fornecedor não identificado',
 
                 ];
+            }
+
+
+            /*
+            * =====================================================
+            * AJUSTES DO BLOCO "EM ATRASO"
+            * =====================================================
+            */
+            $overdueAmount = 0.0;
+
+            $oldestOverdueDate = null;
+
+
+            if ($includeOverdue) {
+
+                $startYmd =
+                    $start->format('Y-m-d');
+
+
+                /*
+                * Vencimento mais antigo entre TODOS os vencidos
+                * (incluídos e excluídos), para o intervalo do
+                * bloco cobrir também os itens retirados.
+                */
+                foreach ($rows as $row) {
+
+                    $rowDueDate =
+                        (string) ($row['due_date'] ?? '');
+
+                    if (
+                        $rowDueDate !== ''
+                        &&
+                        $rowDueDate < $startYmd
+                        &&
+                        (
+                            $oldestOverdueDate === null
+                            ||
+                            $rowDueDate < $oldestOverdueDate
+                        )
+                    ) {
+                        $oldestOverdueDate = $rowDueDate;
+                    }
+                }
+
+
+                $weekGroups[0]['start_date'] =
+                    $oldestOverdueDate
+                    ?? $weekGroups[0]['end_date'];
+
+
+                $overdueAmount =
+                    round(
+                        (float) $weekGroups[0]['total'],
+                        2
+                    );
             }
 
 
@@ -2729,6 +2986,29 @@ class AccountsPayableReportsRepository extends DbConnection
                 */
                 'excluded_items' =>
                 $excludedItems,
+
+
+                /*
+                * Vencidos em aberto (já somados em total_provision).
+                */
+                'include_overdue' =>
+                $includeOverdue,
+
+                'overdue_amount' =>
+                $overdueAmount,
+
+                'oldest_overdue_date' =>
+                $oldestOverdueDate,
+
+
+                /*
+                * Filtro de fornecedor efetivamente aplicado.
+                */
+                'supplier_mode' =>
+                $supplierMode,
+
+                'supplier_keys' =>
+                $supplierKeys,
 
             ];
         } catch (PDOException $e) {

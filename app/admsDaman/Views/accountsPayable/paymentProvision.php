@@ -26,6 +26,12 @@ $totalProvision =
         ?? 0
     );
 
+$overdueAmount =
+    (float) (
+        $provision['overdue_amount']
+        ?? 0
+    );
+
 $excludedAmount =
     (float) (
         $provision['excluded_amount']
@@ -113,40 +119,111 @@ $formatDate =
     };
 
 
-$excludedSupplierKeys =
-    $filters['excluded_supplier_keys']
+/*
+ * Filtro de obras (seleção múltipla).
+ */
+$selectedProjectIds =
+    array_map(
+        'intval',
+        $filters['project_ids']
+            ?? []
+    );
+
+$projectFilterSummary =
+    'Todas as obras';
+
+if (!empty($selectedProjectIds)) {
+
+    $selectedProjectNames = [];
+
+    foreach ($projects as $project) {
+
+        if (
+            in_array(
+                (int) $project['id'],
+                $selectedProjectIds,
+                true
+            )
+        ) {
+            $selectedProjectNames[] =
+                (string) $project['name'];
+        }
+    }
+
+    $projectFilterSummary =
+        count($selectedProjectNames) === 1
+            ? $selectedProjectNames[0]
+            : count($selectedProjectIds) . ' obras';
+}
+
+
+/*
+ * Filtro de fornecedor (Somente / Exceto / Todos).
+ */
+$supplierMode =
+    (string) (
+        $filters['supplier_mode']
+        ?? 'all'
+    );
+
+$selectedSupplierKeys =
+    $filters['supplier_keys']
     ?? [];
 
+
+/*
+ * Texto do botão do filtro de fornecedor.
+ */
+$supplierFilterSummary =
+    'Todos os fornecedores';
+
+if (
+    $supplierMode !== 'all'
+    &&
+    !empty($selectedSupplierKeys)
+) {
+
+    $selectedSupplierNames = [];
+
+    foreach ($suppliers as $supplier) {
+
+        if (
+            in_array(
+                (string) ($supplier['supplier_key'] ?? ''),
+                $selectedSupplierKeys,
+                true
+            )
+        ) {
+            $selectedSupplierNames[] =
+                (string) $supplier['supplier_name'];
+        }
+    }
+
+    $prefix =
+        $supplierMode === 'exclude'
+            ? 'Exceto'
+            : 'Somente';
+
+    $supplierFilterSummary =
+        count($selectedSupplierNames) === 1
+            ? $prefix . ': ' . $selectedSupplierNames[0]
+            : $prefix . ' ' . count($selectedSupplierKeys) . ' fornecedores';
+}
+
+
+/*
+ * Query string dos links de exportação (PDF / Excel),
+ * montada pelo mesmo helper que lê os filtros.
+ */
 $provisionExportQuery =
-    http_build_query(
-        array_filter(
-            [
-                'reference_date' =>
-                $filters['reference_date']
-                    ?? null,
-
-                'weeks' =>
-                $filters['weeks']
-                    ?? 4,
-
-                'project_id' =>
-                $filters['project_id']
-                    ?? null,
-
-                'excluded_supplier_keys' =>
-                $filters['excluded_supplier_keys']
-                    ?? [],
-            ],
-            static fn(
-                mixed $value
-            ): bool =>
-            $value !== null
-                &&
-                $value !== ''
-                &&
-                $value !== []
-        )
+    (string) (
+        $this->data['exportQuery']
+        ?? ''
     );
+
+$allowedWeeks =
+    $this->data['allowedWeeks']
+    ?? [4, 8, 12, 16, 20, 24, 36, 52];
 ?>
 
 <style>
@@ -521,16 +598,7 @@ $provisionExportQuery =
                            provision-filter-control">
 
                         <?php foreach (
-                            [
-                                4,
-                                8,
-                                12,
-                                16,
-                                20,
-                                24,
-                                36,
-                                52,
-                            ]
+                            $allowedWeeks
                             as $weeksOption
                         ): ?>
 
@@ -556,88 +624,54 @@ $provisionExportQuery =
                     </select>
 
 
+                    <!--
+                    Hidden com 0 antes do checkbox: se ele for
+                    desmarcado, o PHP recebe 0 (desligado). Sem o
+                    parâmetro na URL, o padrão é incluir.
+                -->
+                    <input
+                        type="hidden"
+                        name="include_overdue"
+                        value="0">
+
                     <div
-                        class="form-text
-                           provision-filter-help">
+                        class="form-check
+                           form-text
+                           provision-filter-help
+                           mt-1">
+
+                        <input
+                            class="form-check-input"
+                            type="checkbox"
+                            name="include_overdue"
+                            id="include_overdue"
+                            value="1"
+                            <?= !empty($filters['include_overdue'])
+                                ? 'checked'
+                                : ''; ?>>
+
+                        <label
+                            class="form-check-label"
+                            for="include_overdue">
+
+                            Incluir vencidos em aberto
+
+                        </label>
+
                     </div>
 
                 </div>
 
 
                 <!-- ================================================== -->
-                <!-- OBRA                                               -->
+                <!-- OBRAS (SELEÇÃO MÚLTIPLA)                           -->
                 <!-- ================================================== -->
 
                 <div class="col-xl-2 col-md-6">
 
-                    <label
-                        for="project_id"
-                        class="form-label">
-
-                        Obra
-
-                    </label>
-
-
-                    <select
-                        name="project_id"
-                        id="project_id"
-                        class="form-select
-                           provision-filter-control">
-
-                        <option value="">
-
-                            Todas as obras
-
-                        </option>
-
-
-                        <?php foreach (
-                            $projects
-                            as $project
-                        ): ?>
-
-                            <option
-                                value="<?= (int) $project['id']; ?>"
-                                <?= (
-                                    (int) (
-                                        $filters['project_id']
-                                        ?? 0
-                                    )
-                                    ===
-                                    (int) $project['id']
-                                )
-                                    ? 'selected'
-                                    : ''; ?>>
-
-                                <?= htmlspecialchars(
-                                    $project['name']
-                                ); ?>
-
-                            </option>
-
-                        <?php endforeach; ?>
-
-                    </select>
-
-
-                    <div
-                        class="form-text
-                           provision-filter-help">
-                    </div>
-
-                </div>
-
-
-                <!-- ================================================== -->
-                <!-- FORNECEDORES EXCLUÍDOS                             -->
-                <!-- ================================================== -->
-
-                <div class="col-xl-3 col-md-6">
-
                     <label class="form-label">
 
-                        Fornecedores excluídos
+                        Obras
 
                     </label>
 
@@ -658,26 +692,13 @@ $provisionExportQuery =
                             data-bs-toggle="dropdown"
                             aria-expanded="false">
 
+                            <span
+                                id="projectFilterSummary"
+                                class="text-truncate">
 
-                            <span>
-
-                                <?php if (
-                                    count(
-                                        $excludedSupplierKeys
-                                    ) > 0
-                                ): ?>
-
-                                    <?= count(
-                                        $excludedSupplierKeys
-                                    ); ?>
-
-                                    fornecedor(es) excluído(s)
-
-                                <?php else: ?>
-
-                                    Nenhum fornecedor excluído
-
-                                <?php endif; ?>
+                                <?= htmlspecialchars(
+                                    $projectFilterSummary
+                                ); ?>
 
                             </span>
 
@@ -689,83 +710,84 @@ $provisionExportQuery =
                                p-3
                                w-100"
                             style="
-                            max-height: 350px;
-                            overflow-y: auto;
-                            min-width: 320px;
+                            min-width: 280px;
                         ">
 
+                            <div
+                                class="d-flex
+                                   justify-content-between
+                                   align-items-center
+                                   mb-2
+                                   small">
 
-                            <?php if (!empty($suppliers)): ?>
+                                <span class="text-muted">
 
+                                    Nada marcado = todas
+
+                                </span>
+
+                                <button
+                                    type="button"
+                                    class="btn btn-link btn-sm p-0"
+                                    id="projectFilterClear">
+
+                                    Limpar seleção
+
+                                </button>
+
+                            </div>
+
+
+                            <div
+                                id="projectFilterList"
+                                style="
+                                max-height: 300px;
+                                overflow-y: auto;
+                            ">
 
                                 <?php foreach (
-                                    $suppliers
-                                    as $supplier
+                                    $projects
+                                    as $project
                                 ): ?>
-
 
                                     <?php
 
-                                    $supplierKey =
-                                        (string) (
-                                            $supplier['supplier_key']
-                                            ?? ''
-                                        );
+                                    $projectInputId =
+                                        'project_' . (int) $project['id'];
 
                                     ?>
-
 
                                     <div class="form-check mb-2">
 
                                         <input
                                             class="form-check-input"
                                             type="checkbox"
-                                            name="excluded_supplier_keys[]"
-                                            value="<?= htmlspecialchars(
-                                                        $supplierKey
-                                                    ); ?>"
-                                            id="exclude_<?= md5(
-                                                            $supplierKey
-                                                        ); ?>"
+                                            name="project_ids[]"
+                                            value="<?= (int) $project['id']; ?>"
+                                            id="<?= $projectInputId; ?>"
                                             <?= in_array(
-                                                $supplierKey,
-                                                $excludedSupplierKeys,
+                                                (int) $project['id'],
+                                                $selectedProjectIds,
                                                 true
                                             )
                                                 ? 'checked'
                                                 : ''; ?>>
 
-
                                         <label
                                             class="form-check-label"
-                                            for="exclude_<?= md5(
-                                                                $supplierKey
-                                                            ); ?>">
+                                            for="<?= $projectInputId; ?>">
 
                                             <?= htmlspecialchars(
-                                                $supplier['supplier_name']
-                                                    ?? 'Fornecedor'
+                                                $project['name']
                                             ); ?>
 
                                         </label>
 
                                     </div>
 
-
                                 <?php endforeach; ?>
 
-
-                            <?php else: ?>
-
-
-                                <span class="text-muted">
-
-                                    Nenhum fornecedor disponível.
-
-                                </span>
-
-
-                            <?php endif; ?>
+                            </div>
 
                         </div>
 
@@ -776,12 +798,366 @@ $provisionExportQuery =
                         class="form-text
                            provision-filter-help">
 
-                        Os valores continuarão visíveis
-                        como excluídos da projeção.
+                        Documentos rateados entram só com a parte das obras marcadas.
 
                     </div>
 
                 </div>
+
+
+                <script>
+                    /*
+                     * Só o texto do botão; o filtro é aplicado no PHP.
+                     */
+                    document.addEventListener('DOMContentLoaded', function () {
+
+                        const list = document.getElementById('projectFilterList');
+                        const summary = document.getElementById('projectFilterSummary');
+                        const clear = document.getElementById('projectFilterClear');
+
+                        if (!list || !summary) {
+                            return;
+                        }
+
+                        const update = () => {
+
+                            const checked = Array.from(
+                                list.querySelectorAll('input[name="project_ids[]"]:checked')
+                            );
+
+                            if (checked.length === 0) {
+                                summary.textContent = 'Todas as obras';
+                            } else if (checked.length === 1) {
+                                summary.textContent = list
+                                    .querySelector('label[for="' + checked[0].id + '"]')
+                                    .textContent.trim();
+                            } else {
+                                summary.textContent = checked.length + ' obras';
+                            }
+                        };
+
+                        list.addEventListener('change', update);
+
+                        clear?.addEventListener('click', () => {
+                            list.querySelectorAll('input[name="project_ids[]"]')
+                                .forEach(cb => cb.checked = false);
+                            update();
+                        });
+                    });
+                </script>
+
+
+                <!-- ================================================== -->
+                <!-- FORNECEDORES (SOMENTE / EXCETO)                    -->
+                <!-- ================================================== -->
+
+                <div class="col-xl-3 col-md-6">
+
+                    <label class="form-label">
+
+                        Fornecedores
+
+                    </label>
+
+
+                    <div
+                        class="dropdown"
+                        data-bs-auto-close="outside">
+
+
+                        <button
+                            type="button"
+                            class="btn
+                               btn-outline-secondary
+                               dropdown-toggle
+                               w-100
+                               text-start
+                               provision-supplier-dropdown"
+                            data-bs-toggle="dropdown"
+                            aria-expanded="false">
+
+                            <span
+                                id="supplierFilterSummary"
+                                class="text-truncate">
+
+                                <?= htmlspecialchars(
+                                    $supplierFilterSummary
+                                ); ?>
+
+                            </span>
+
+                        </button>
+
+
+                        <div
+                            class="dropdown-menu
+                               p-3
+                               w-100"
+                            style="
+                            min-width: 340px;
+                        ">
+
+
+                            <!-- Modo do filtro -->
+                            <div
+                                class="btn-group
+                                   w-100
+                                   mb-2"
+                                role="group"
+                                aria-label="Modo do filtro de fornecedor">
+
+                                <input
+                                    type="radio"
+                                    class="btn-check"
+                                    name="supplier_mode"
+                                    id="supplierModeInclude"
+                                    value="include"
+                                    autocomplete="off"
+                                    <?= $supplierMode !== 'exclude'
+                                        ? 'checked'
+                                        : ''; ?>>
+
+                                <label
+                                    class="btn btn-outline-primary btn-sm"
+                                    for="supplierModeInclude">
+
+                                    Somente marcados
+
+                                </label>
+
+
+                                <input
+                                    type="radio"
+                                    class="btn-check"
+                                    name="supplier_mode"
+                                    id="supplierModeExclude"
+                                    value="exclude"
+                                    autocomplete="off"
+                                    <?= $supplierMode === 'exclude'
+                                        ? 'checked'
+                                        : ''; ?>>
+
+                                <label
+                                    class="btn btn-outline-warning btn-sm"
+                                    for="supplierModeExclude">
+
+                                    Exceto marcados
+
+                                </label>
+
+                            </div>
+
+
+                            <!-- Busca -->
+                            <input
+                                type="search"
+                                class="form-control
+                                   form-control-sm
+                                   mb-2"
+                                id="supplierFilterSearch"
+                                placeholder="Buscar fornecedor..."
+                                autocomplete="off">
+
+
+                            <div
+                                class="d-flex
+                                   justify-content-between
+                                   align-items-center
+                                   mb-2
+                                   small">
+
+                                <span class="text-muted">
+
+                                    Nada marcado = todos
+
+                                </span>
+
+                                <button
+                                    type="button"
+                                    class="btn btn-link btn-sm p-0"
+                                    id="supplierFilterClear">
+
+                                    Limpar seleção
+
+                                </button>
+
+                            </div>
+
+
+                            <div
+                                id="supplierFilterList"
+                                style="
+                                max-height: 300px;
+                                overflow-y: auto;
+                            ">
+
+                                <?php if (!empty($suppliers)): ?>
+
+                                    <?php foreach (
+                                        $suppliers
+                                        as $supplier
+                                    ): ?>
+
+                                        <?php
+
+                                        $supplierKey =
+                                            (string) (
+                                                $supplier['supplier_key']
+                                                ?? ''
+                                            );
+
+                                        if ($supplierKey === '') {
+                                            continue;
+                                        }
+
+                                        $supplierName =
+                                            (string) (
+                                                $supplier['supplier_name']
+                                                ?? 'Fornecedor'
+                                            );
+
+                                        $supplierInputId =
+                                            'supplier_'
+                                            . md5($supplierKey);
+
+                                        ?>
+
+                                        <div
+                                            class="form-check mb-2"
+                                            data-supplier-name="<?= htmlspecialchars(
+                                                                    mb_strtolower($supplierName)
+                                                                ); ?>">
+
+                                            <input
+                                                class="form-check-input"
+                                                type="checkbox"
+                                                name="supplier_keys[]"
+                                                value="<?= htmlspecialchars(
+                                                            $supplierKey
+                                                        ); ?>"
+                                                id="<?= $supplierInputId; ?>"
+                                                <?= in_array(
+                                                    $supplierKey,
+                                                    $selectedSupplierKeys,
+                                                    true
+                                                )
+                                                    ? 'checked'
+                                                    : ''; ?>>
+
+                                            <label
+                                                class="form-check-label"
+                                                for="<?= $supplierInputId; ?>">
+
+                                                <?= htmlspecialchars(
+                                                    $supplierName
+                                                ); ?>
+
+                                            </label>
+
+                                        </div>
+
+                                    <?php endforeach; ?>
+
+                                <?php else: ?>
+
+                                    <span class="text-muted">
+
+                                        Nenhum fornecedor disponível.
+
+                                    </span>
+
+                                <?php endif; ?>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+
+                    <div
+                        class="form-text
+                           provision-filter-help">
+
+                        <?= $supplierMode === 'exclude'
+                            ? 'Os excluídos continuam visíveis em "Fora da Provisão".'
+                            : 'Marque um ou mais para ver só esses fornecedores.'; ?>
+
+                    </div>
+
+                </div>
+
+
+                <script>
+                    /*
+                     * Somente comportamento da interface (busca e
+                     * resumo do botão). O filtro em si é aplicado
+                     * no PHP/SQL ao enviar o formulário.
+                     */
+                    document.addEventListener('DOMContentLoaded', function () {
+
+                        const list = document.getElementById('supplierFilterList');
+                        const search = document.getElementById('supplierFilterSearch');
+                        const clear = document.getElementById('supplierFilterClear');
+                        const summary = document.getElementById('supplierFilterSummary');
+
+                        if (!list || !summary) {
+                            return;
+                        }
+
+                        const checkboxes = () =>
+                            list.querySelectorAll('input[name="supplier_keys[]"]');
+
+                        const updateSummary = () => {
+
+                            const checked = Array.from(checkboxes()).filter(cb => cb.checked);
+
+                            const exclude =
+                                document.getElementById('supplierModeExclude')?.checked;
+
+                            if (checked.length === 0) {
+                                summary.textContent = 'Todos os fornecedores';
+                                return;
+                            }
+
+                            if (checked.length === 1) {
+                                const name = list.querySelector(
+                                    'label[for="' + checked[0].id + '"]'
+                                ).textContent.trim();
+
+                                summary.textContent =
+                                    (exclude ? 'Exceto: ' : 'Somente: ') + name;
+                                return;
+                            }
+
+                            summary.textContent =
+                                (exclude ? 'Exceto ' : 'Somente ')
+                                + checked.length
+                                + ' fornecedores';
+                        };
+
+                        search?.addEventListener('input', () => {
+
+                            const term = search.value.trim().toLowerCase();
+
+                            list.querySelectorAll('[data-supplier-name]').forEach(item => {
+                                item.style.display =
+                                    item.dataset.supplierName.includes(term) ? '' : 'none';
+                            });
+                        });
+
+                        clear?.addEventListener('click', () => {
+                            checkboxes().forEach(cb => cb.checked = false);
+                            updateSummary();
+                        });
+
+                        list.addEventListener('change', updateSummary);
+
+                        document
+                            .querySelectorAll('input[name="supplier_mode"]')
+                            .forEach(radio => radio.addEventListener('change', updateSummary));
+                    });
+                </script>
 
 
                 <!-- ================================================== -->
@@ -948,6 +1324,23 @@ $provisionExportQuery =
                                 ); ?>
 
                             </div>
+
+
+                            <?php if ($overdueAmount > 0): ?>
+
+                                <div class="small text-danger mt-1">
+
+                                    inclui
+
+                                    <?= $formatMoney(
+                                        $overdueAmount
+                                    ); ?>
+
+                                    em atraso
+
+                                </div>
+
+                            <?php endif; ?>
 
                         </div>
 
@@ -1192,19 +1585,23 @@ $provisionExportQuery =
                         <div
                             class="card
                                    h-100
-                                   shadow-sm">
+                                   shadow-sm
+                                   <?= !empty($week['is_overdue'])
+                                        ? 'border-danger'
+                                        : ''; ?>">
 
                             <div class="card-body">
 
                                 <div
-                                    class="text-muted
-                                           small
-                                           mb-1">
+                                    class="small
+                                           mb-1
+                                           <?= !empty($week['is_overdue'])
+                                                ? 'text-danger fw-semibold'
+                                                : 'text-muted'; ?>">
 
-                                    Semana
-                                    <?= (int) (
-                                        $week['week_number']
-                                        ?? 0
+                                    <?= htmlspecialchars(
+                                        $week['label']
+                                            ?? 'Semana ' . (int) ($week['week_number'] ?? 0)
                                     ); ?>
 
                                 </div>
@@ -1304,10 +1701,9 @@ $provisionExportQuery =
 
                     <strong>
 
-                        Semana
-                        <?= (int) (
-                            $week['week_number']
-                            ?? 0
+                        <?= htmlspecialchars(
+                            $week['label']
+                                ?? 'Semana ' . (int) ($week['week_number'] ?? 0)
                         ); ?>
 
                     </strong>
@@ -1959,4 +2355,4 @@ $provisionExportQuery =
     <?php endif; ?>
 
 
-</div>
+</div>

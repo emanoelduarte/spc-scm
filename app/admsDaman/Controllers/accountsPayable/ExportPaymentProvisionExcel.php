@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\admsDaman\Controllers\accountsPayable;
 
+use App\admsDaman\Helpers\PaymentProvisionFilters;
 use App\admsDaman\Models\Repository\AccountsPayableReportsRepository;
 use App\admsDaman\Models\Repository\ProjectsRepository;
 use App\admsDaman\Models\Repository\PurchaseDocumentsRepository;
@@ -20,7 +21,7 @@ class ExportPaymentProvisionExcel
     public function index(): void
     {
         $filters =
-            $this->getFilters();
+            PaymentProvisionFilters::fromRequest();
 
 
         /*
@@ -29,9 +30,7 @@ class ExportPaymentProvisionExcel
          * =====================================================
          */
         $startDate =
-            $this->normalizeToFinancialWeekTuesday(
-                $filters['reference_date']
-            );
+            $filters['start_date'];
 
 
         /*
@@ -48,15 +47,9 @@ class ExportPaymentProvisionExcel
                 ->getPaymentProvisionByWeeks(
                     $startDate,
                     $filters['weeks'],
-                    [
-                        'project_id' =>
-                            $filters['project_id'],
-
-                        'excluded_supplier_keys' =>
-                            $filters[
-                                'excluded_supplier_keys'
-                            ],
-                    ]
+                    PaymentProvisionFilters::toRepositoryFilters(
+                        $filters
+                    )
                 );
 
 
@@ -348,7 +341,7 @@ class ExportPaymentProvisionExcel
          */
         $sheet->setCellValue(
             'A5',
-            'Obra:'
+            'Obras:'
         );
 
         $sheet
@@ -367,7 +360,7 @@ class ExportPaymentProvisionExcel
          */
         $sheet->setCellValue(
             'D5',
-            'Fornecedores excluídos:'
+            $filterLabels['supplier_filter_label']
         );
 
         $sheet
@@ -377,18 +370,7 @@ class ExportPaymentProvisionExcel
 
         $sheet->setCellValue(
             'E5',
-            !empty(
-                $filterLabels[
-                    'excluded_supplier_names'
-                ]
-            )
-                ? implode(
-                    ', ',
-                    $filterLabels[
-                        'excluded_supplier_names'
-                    ]
-                )
-                : 'Nenhum'
+            $filterLabels['supplier_filter_text']
         );
 
 
@@ -576,9 +558,8 @@ class ExportPaymentProvisionExcel
 
             $sheet->setCellValue(
                 'A' . $rowNumber,
-                'Semana '
-                .
-                $weekNumber
+                $week['label']
+                    ?? 'Semana ' . $weekNumber
             );
 
 
@@ -781,10 +762,13 @@ class ExportPaymentProvisionExcel
             $sheet->setCellValue(
                 'A' . $rowNumber,
                 sprintf(
-                    'SEMANA %d — %s a %s',
-                    (int) $week[
-                        'week_number'
-                    ],
+                    '%s — %s a %s',
+                    mb_strtoupper(
+                        (string) (
+                            $week['label']
+                            ?? 'Semana ' . (int) $week['week_number']
+                        )
+                    ),
                     $this->formatDateBr(
                         $week[
                             'start_date'
@@ -1432,82 +1416,26 @@ class ExportPaymentProvisionExcel
     ): array {
 
         $projectName =
-            'Todas as obras';
-
-
-        if (!empty($filters['project_id'])) {
-
-            $projectsRepository =
-                new ProjectsRepository();
-
-
-            foreach (
-                $projectsRepository
+            PaymentProvisionFilters::describeProjectFilter(
+                $filters,
+                (new ProjectsRepository())
                     ->getAllProjectsSelect()
-                as $project
-            ) {
-
-                if (
-                    (int) $project['id']
-                    ===
-                    (int) $filters[
-                        'project_id'
-                    ]
-                ) {
-
-                    $projectName =
-                        (string) $project[
-                            'name'
-                        ];
-
-                    break;
-                }
-            }
-        }
+            );
 
 
         /*
-         * Fornecedores excluídos.
+         * Fornecedores (Somente / Exceto / Todos).
          */
-        $excludedSupplierNames = [];
-
-
-        $excludedSupplierKeys =
-            $filters[
-                'excluded_supplier_keys'
-            ]
-            ?? [];
-
-
-        if (!empty($excludedSupplierKeys)) {
-
-            $repository =
-                new PurchaseDocumentsRepository();
-
-
-            foreach (
-                $repository
+        $supplierFilter =
+            PaymentProvisionFilters::describeSupplierFilter(
+                $filters,
+                (new PurchaseDocumentsRepository())
                     ->getPurchaseSuppliersSelect()
-                as $supplier
-            ) {
+            );
 
-                if (
-                    in_array(
-                        (string) $supplier[
-                            'supplier_key'
-                        ],
-                        $excludedSupplierKeys,
-                        true
-                    )
-                ) {
-
-                    $excludedSupplierNames[] =
-                        (string) $supplier[
-                            'supplier_name'
-                        ];
-                }
-            }
-        }
+        $isExclude =
+            ($filters['supplier_mode'] ?? '')
+            === PaymentProvisionFilters::MODE_EXCLUDE;
 
 
         return [
@@ -1515,212 +1443,28 @@ class ExportPaymentProvisionExcel
             'project_name' =>
                 $projectName,
 
+            'supplier_filter_label' =>
+                $supplierFilter['label'],
+
+            'supplier_filter_text' =>
+                $supplierFilter['text'],
+
+            /*
+             * Mantido para os trechos que listam somente
+             * os excluídos.
+             */
             'excluded_supplier_names' =>
-                $excludedSupplierNames,
+                $isExclude
+                    ? $supplierFilter['names']
+                    : [],
         ];
     }
 
 
-    private function getFilters(): array
-    {
-        $getFilters =
-            filter_input_array(
-                INPUT_GET,
-                FILTER_UNSAFE_RAW
-            ) ?? [];
 
 
-        $referenceDate =
-            $this->normalizeDate(
-                $getFilters[
-                    'reference_date'
-                ]
-                ?? null
-            );
 
 
-        if ($referenceDate === null) {
-
-            $referenceDate =
-                (new DateTimeImmutable())
-                    ->format(
-                        'Y-m-d'
-                    );
-        }
-
-
-        $weeks =
-            isset($getFilters['weeks'])
-                ? (int) $getFilters['weeks']
-                : 4;
-
-
-        if (
-            !in_array(
-                $weeks,
-                [
-                    4,
-                    5,
-                    6,
-                    8,
-                    12,
-                ],
-                true
-            )
-        ) {
-            $weeks = 4;
-        }
-
-
-        $projectId =
-            !empty(
-                $getFilters[
-                    'project_id'
-                ]
-            )
-                ? (int)
-                    $getFilters[
-                        'project_id'
-                    ]
-                : null;
-
-
-        if (
-            $projectId !== null
-            &&
-            $projectId <= 0
-        ) {
-            $projectId = null;
-        }
-
-
-        $excludedSupplierKeys =
-            $getFilters[
-                'excluded_supplier_keys'
-            ]
-            ?? [];
-
-
-        if (
-            !is_array(
-                $excludedSupplierKeys
-            )
-        ) {
-
-            $excludedSupplierKeys = [];
-        }
-
-
-        return [
-
-            'reference_date' =>
-                $referenceDate,
-
-            'weeks' =>
-                $weeks,
-
-            'project_id' =>
-                $projectId,
-
-            'excluded_supplier_keys' =>
-                array_values(
-                    $excludedSupplierKeys
-                ),
-        ];
-    }
-
-
-    private function normalizeDate(
-        mixed $date
-    ): ?string {
-
-        $date =
-            trim(
-                (string) $date
-            );
-
-
-        if ($date === '') {
-            return null;
-        }
-
-
-        $dateObject =
-            DateTimeImmutable::createFromFormat(
-                '!Y-m-d',
-                $date
-            );
-
-
-        if (
-            $dateObject === false
-            ||
-            $dateObject->format(
-                'Y-m-d'
-            ) !== $date
-        ) {
-            return null;
-        }
-
-
-        return $date;
-    }
-
-
-    private function normalizeToFinancialWeekTuesday(
-        string $date
-    ): string {
-
-        $dateObject =
-            DateTimeImmutable::createFromFormat(
-                '!Y-m-d',
-                $date
-            );
-
-
-        if ($dateObject === false) {
-
-            throw new \InvalidArgumentException(
-                'Data de referência inválida.'
-            );
-        }
-
-
-        $dayOfWeek =
-            (int) $dateObject
-                ->format('N');
-
-
-        $daysSinceTuesday =
-            (
-                $dayOfWeek
-                -
-                2
-                +
-                7
-            )
-            %
-            7;
-
-
-        if ($daysSinceTuesday > 0) {
-
-            $dateObject =
-                $dateObject->modify(
-                    '-'
-                    .
-                    $daysSinceTuesday
-                    .
-                    ' days'
-                );
-        }
-
-
-        return
-            $dateObject->format(
-                'Y-m-d'
-            );
-    }
 
 
     private function formatDateBr(
@@ -1741,4 +1485,4 @@ class ExportPaymentProvisionExcel
                 )
                 : $date;
     }
-}
+}

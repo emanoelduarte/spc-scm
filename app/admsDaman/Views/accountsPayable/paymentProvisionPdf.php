@@ -344,7 +344,7 @@ $formatDate =
             <td>
 
                 <strong>
-                    Obra:
+                    Obras:
                 </strong>
 
                 <?= htmlspecialchars(
@@ -364,31 +364,16 @@ $formatDate =
             <td colspan="2">
 
                 <strong>
-                    Fornecedores excluídos:
+                    <?= htmlspecialchars(
+                        $filterLabels['supplier_filter_label']
+                            ?? 'Fornecedores:'
+                    ); ?>
                 </strong>
 
-                <?php if (
-                    !empty(
-                        $filterLabels[
-                            'excluded_supplier_names'
-                        ]
-                    )
-                ): ?>
-
-                    <?= htmlspecialchars(
-                        implode(
-                            ', ',
-                            $filterLabels[
-                                'excluded_supplier_names'
-                            ]
-                        )
-                    ); ?>
-
-                <?php else: ?>
-
-                    Nenhum
-
-                <?php endif; ?>
+                <?= htmlspecialchars(
+                    $filterLabels['supplier_filter_text']
+                        ?? 'Todos'
+                ); ?>
 
             </td>
 
@@ -561,8 +546,10 @@ $formatDate =
 
                     <td>
 
-                        Semana
-                        <?= $weekNumber; ?>
+                        <?= htmlspecialchars(
+                            $week['label']
+                                ?? 'Semana ' . $weekNumber
+                        ); ?>
 
                     </td>
 
@@ -694,10 +681,9 @@ $formatDate =
 
             <div class="week-title">
 
-                Semana
-                <?= (int) (
-                    $week['week_number']
-                    ?? 0
+                <?= htmlspecialchars(
+                    $week['label']
+                        ?? 'Semana ' . (int) ($week['week_number'] ?? 0)
                 ); ?>
 
                 —
@@ -1154,4 +1140,4 @@ $formatDate =
 
 </body>
 
-</html>
+</html>
