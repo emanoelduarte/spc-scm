@@ -4,6 +4,7 @@ namespace App\admsDaman\Controllers\nfes;
 
 use App\admsDaman\Controllers\Services\PageLayoutService;
 use App\admsDaman\Models\Repository\NfeRepository;
+use App\admsDaman\Models\Services\DigitalCertificateService;
 use App\admsDaman\Models\Repository\PurchaseDocumentsRepository;
 use App\admsDaman\Views\Services\LoadViewService;
 
@@ -107,7 +108,8 @@ class ListNfes
          */
         $this->data['nfe_sync'] =
             $nfeRepository->getSyncData(
-                $_ENV['NFE_CNPJ']
+                (new DigitalCertificateService())
+                    ->getCompanyCnpj()
             );
 
 

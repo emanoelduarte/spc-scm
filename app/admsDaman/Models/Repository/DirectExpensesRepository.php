@@ -751,9 +751,14 @@ class DirectExpensesRepository extends DbConnection
         [
             'where' => $where,
             'params' => $params,
+            'amount_expression' => $amountExpression,
+            'amount_params' => $amountParams,
         ] = $this->buildFilters(
             $filters
         );
+
+        $params =
+            $params + $amountParams;
 
 
         $sql = "
@@ -762,6 +767,13 @@ class DirectExpensesRepository extends DbConnection
                 direct_expense.expense_date,
                 direct_expense.description,
                 direct_expense.amount,
+
+                /*
+                 * Valor na obra filtrada (igual a amount quando
+                 * não há filtro de obra).
+                 */
+                {$amountExpression} AS filtered_amount,
+
                 direct_expense.observation,
                 direct_expense.created_at,
 
@@ -839,9 +851,174 @@ class DirectExpensesRepository extends DbConnection
         $stmt->execute();
 
 
-        return $stmt->fetchAll(
-            PDO::FETCH_ASSOC
-        );
+        $expenses =
+            $stmt->fetchAll(
+                PDO::FETCH_ASSOC
+            );
+
+
+        /*
+         * Rateio de cada despesa da página, numa única consulta
+         * (evita uma consulta por linha).
+         */
+        $allocationsByExpense =
+            $this->getAllocationsByExpenseIds(
+                array_column(
+                    $expenses,
+                    'id'
+                )
+            );
+
+
+        foreach ($expenses as &$expense) {
+
+            $expense['allocations'] =
+                $allocationsByExpense[(int) $expense['id']]
+                ?? [];
+
+            $expense['is_allocated'] =
+                count($expense['allocations']) > 1;
+        }
+
+        unset($expense);
+
+
+        return $expenses;
+    }
+
+
+    /**
+     * Rateio de várias despesas, agrupado por despesa.
+     *
+     * A obra principal vem primeiro; as demais por valor
+     * decrescente.
+     *
+     * @param int[] $expenseIds
+     *
+     * @return array<int, array<int, array{project_id:int, project_name:string, allocated_amount:float, is_main:bool}>>
+     */
+    public function getAllocationsByExpenseIds(
+        array $expenseIds
+    ): array {
+
+        $expenseIds =
+            array_values(
+                array_unique(
+                    array_filter(
+                        array_map(
+                            'intval',
+                            $expenseIds
+                        ),
+                        static fn(int $id): bool => $id > 0
+                    )
+                )
+            );
+
+
+        if (empty($expenseIds)) {
+            return [];
+        }
+
+
+        $placeholders = [];
+
+        $params = [];
+
+        foreach ($expenseIds as $index => $expenseId) {
+
+            $placeholders[] =
+                ':expense_id_' . $index;
+
+            $params['expense_id_' . $index] =
+                $expenseId;
+        }
+
+
+        $sql = "
+            SELECT
+                allocation.adms_daman_direct_expense_id
+                    AS expense_id,
+
+                allocation.adms_daman_project_id
+                    AS project_id,
+
+                project.name
+                    AS project_name,
+
+                allocation.allocated_amount,
+
+                (
+                    allocation.adms_daman_project_id =
+                    direct_expense.adms_daman_project_id
+                ) AS is_main
+
+            FROM adms_daman_direct_expense_allocations
+                AS allocation
+
+            INNER JOIN adms_daman_direct_expenses
+                AS direct_expense
+                ON direct_expense.id =
+                    allocation.adms_daman_direct_expense_id
+
+            INNER JOIN adms_daman_projects
+                AS project
+                ON project.id =
+                    allocation.adms_daman_project_id
+
+            WHERE allocation.adms_daman_direct_expense_id IN (
+                " . implode(', ', $placeholders) . "
+            )
+
+            ORDER BY
+                allocation.adms_daman_direct_expense_id ASC,
+                is_main DESC,
+                allocation.allocated_amount DESC,
+                project.name ASC
+        ";
+
+
+        $stmt =
+            $this->getConnection()
+            ->prepare($sql);
+
+
+        foreach ($params as $key => $value) {
+            $stmt->bindValue(
+                ':' . $key,
+                $value,
+                PDO::PARAM_INT
+            );
+        }
+
+
+        $stmt->execute();
+
+
+        $grouped = [];
+
+        foreach (
+            $stmt->fetchAll(PDO::FETCH_ASSOC)
+            as $row
+        ) {
+
+            $grouped[(int) $row['expense_id']][] = [
+
+                'project_id' =>
+                (int) $row['project_id'],
+
+                'project_name' =>
+                (string) $row['project_name'],
+
+                'allocated_amount' =>
+                (float) $row['allocated_amount'],
+
+                'is_main' =>
+                (bool) $row['is_main'],
+            ];
+        }
+
+
+        return $grouped;
     }
 
 
@@ -901,15 +1078,20 @@ class DirectExpensesRepository extends DbConnection
         [
             'where' => $where,
             'params' => $params,
+            'amount_expression' => $amountExpression,
+            'amount_params' => $amountParams,
         ] = $this->buildFilters(
             $filters
         );
+
+        $params =
+            $params + $amountParams;
 
 
         $sql = "
             SELECT
                 COALESCE(
-                    SUM(direct_expense.amount),
+                    SUM({$amountExpression}),
                     0
                 )
 
@@ -943,7 +1125,7 @@ class DirectExpensesRepository extends DbConnection
     /**
      * Montar WHERE comum à listagem, quantidade e total.
      *
-     * @return array{where:string,params:array}
+     * @return array{where:string,params:array,amount_expression:string,amount_params:array}
      */
     private function buildFilters(
         array $filters
@@ -956,11 +1138,78 @@ class DirectExpensesRepository extends DbConnection
         $params = [];
 
 
+        /*
+         * Obra.
+         *
+         * A despesa entra quando QUALQUER parte do rateio é da
+         * obra filtrada. Despesas antigas sem linhas de rateio
+         * continuam usando a obra principal (mesma regra do
+         * relatório de desembolsos: LEFT JOIN + COALESCE).
+         *
+         * Dois nomes de parâmetro porque o PDO usa prepared
+         * statements nativos (o mesmo nome não pode se repetir).
+         */
+        $amountExpression =
+            'direct_expense.amount';
+
+        $amountParams = [];
+
+
         if (!empty($filters['project_id'])) {
-            $conditions[] =
-                'direct_expense.adms_daman_project_id = :project_id';
+
+            $conditions[] = "
+                (
+                    EXISTS (
+                        SELECT 1
+                        FROM adms_daman_direct_expense_allocations
+                            AS filter_allocation
+                        WHERE filter_allocation.adms_daman_direct_expense_id =
+                            direct_expense.id
+                          AND filter_allocation.adms_daman_project_id =
+                            :project_id
+                    )
+                    OR (
+                        NOT EXISTS (
+                            SELECT 1
+                            FROM adms_daman_direct_expense_allocations
+                                AS any_allocation
+                            WHERE any_allocation.adms_daman_direct_expense_id =
+                                direct_expense.id
+                        )
+                        AND direct_expense.adms_daman_project_id =
+                            :project_id_main
+                    )
+                )
+            ";
 
             $params['project_id'] =
+                (int) $filters['project_id'];
+
+            $params['project_id_main'] =
+                (int) $filters['project_id'];
+
+
+            /*
+             * Valor da despesa NA OBRA filtrada: a soma das
+             * partes do rateio dessa obra; sem rateio, o valor
+             * inteiro. Usado no total e na coluna Valor.
+             */
+            $amountExpression = "
+                COALESCE(
+                    (
+                        SELECT SUM(amount_allocation.allocated_amount)
+                        FROM adms_daman_direct_expense_allocations
+                            AS amount_allocation
+                        WHERE amount_allocation.adms_daman_direct_expense_id =
+                            direct_expense.id
+                          AND amount_allocation.adms_daman_project_id =
+                            :project_id_amount
+                    ),
+                    direct_expense.amount
+                )
+            ";
+
+            $amountParams['project_id_amount'] =
                 (int) $filters['project_id'];
         }
 
@@ -1030,6 +1279,16 @@ class DirectExpensesRepository extends DbConnection
 
             'params' =>
             $params,
+
+            /*
+             * Só para consultas que usam amount_expression
+             * (total e listagem). A contagem não usa.
+             */
+            'amount_expression' =>
+            $amountExpression,
+
+            'amount_params' =>
+            $amountParams,
         ];
     }
 

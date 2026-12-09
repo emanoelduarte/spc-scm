@@ -49,6 +49,7 @@
         <?php include 'app/admsDaman/Views/partials/menu.php'; ?>
         <div id="layoutSidenav_content">
             <main>
+                <?php include 'app/admsDaman/Views/partials/certificateAlert.php'; ?>
                 <?php
                 // Inclui o conteúdo principal da página, que é especificado pela propriedade $this->view. Este arquivo é dinâmico e pode variar conforme a lógica do controlador ou o contexto da página.
                 include $this->view;

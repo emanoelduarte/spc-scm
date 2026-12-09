@@ -15,9 +15,23 @@ class NfeDistributionService
 {
     private NfeRepository $nfeRepository;
 
+    private DigitalCertificateService $certificateService;
+
     public function __construct()
     {
         $this->nfeRepository = new NfeRepository();
+
+        $this->certificateService = new DigitalCertificateService();
+    }
+
+    /**
+     * CNPJ da empresa: do certificado cadastrado no sistema
+     * (menu Certificado Digital) ou, em instalações antigas,
+     * do .env.
+     */
+    public function getCompanyCnpj(): string
+    {
+        return $this->certificateService->getCompanyCnpj();
     }
 
     /**
@@ -29,7 +43,7 @@ class NfeDistributionService
     public function getSyncData(): ?array
     {
         return $this->nfeRepository->getSyncData(
-            $_ENV['NFE_CNPJ']
+            $this->getCompanyCnpj()
         );
     }
 
@@ -40,19 +54,50 @@ class NfeDistributionService
      */
     private function createTools(): Tools
     {
+        /*
+         * Certificado cadastrado pelo sistema (menu Certificado
+         * Digital). Se ainda não houver, usa o .env antigo, para
+         * não quebrar instalações que não migraram.
+         */
+        $active = $this->certificateService->getActiveForSefaz();
+
+        if ($active !== null) {
+
+            $pfxContent = $active['pfx'];
+            $pfxPassword = $active['password'];
+            $cnpj = $active['cnpj'];
+            $companyName = $active['holder_name'];
+            $uf = $active['uf'];
+
+        } else {
+
+            if (empty($_ENV['NFE_CERTIFICATE_PATH'])) {
+                throw new \RuntimeException(
+                    'Nenhum certificado digital cadastrado. Cadastre no menu Certificado Digital.'
+                );
+            }
+
+            $pfxContent = (string) file_get_contents($_ENV['NFE_CERTIFICATE_PATH']);
+            $pfxPassword = (string) $_ENV['NFE_CERTIFICATE_PASSWORD'];
+            $cnpj = $this->getCompanyCnpj();
+            $companyName = (string) ($_ENV['NFE_RAZAO_SOCIAL'] ?? '');
+            $uf = (string) ($_ENV['NFE_UF'] ?? '');
+        }
+
         $config = [
             'atualizacao' => date('Y-m-d H:i:s'),
-            'tpAmb'       => (int) $_ENV['NFE_AMBIENTE'],
-            'razaosocial' => $_ENV['NFE_RAZAO_SOCIAL'],
-            'siglaUF'     => $_ENV['NFE_UF'],
-            'cnpj'        => $_ENV['NFE_CNPJ'],
+            // Produção (1), salvo se o .env disser outra coisa.
+            'tpAmb'       => (int) ($_ENV['NFE_AMBIENTE'] ?? 1),
+            'razaosocial' => $companyName,
+            'siglaUF'     => $uf,
+            'cnpj'        => $cnpj,
             'schemes'     => 'PL_009_V4',
             'versao'      => '4.00',
         ];
 
         $certificate = Certificate::readPfx(
-            file_get_contents($_ENV['NFE_CERTIFICATE_PATH']),
-            $_ENV['NFE_CERTIFICATE_PASSWORD']
+            $pfxContent,
+            $pfxPassword
         );
 
         $tools = new Tools(
@@ -71,7 +116,7 @@ class NfeDistributionService
     public function canSynchronize(): bool
     {
         return $this->nfeRepository->canSynchronize(
-            $_ENV['NFE_CNPJ']
+            $this->getCompanyCnpj()
         );
     }
 
@@ -246,7 +291,7 @@ class NfeDistributionService
         if (in_array($cStat, ['137', '138'], true)) {
 
             $this->nfeRepository->updateSyncData(
-                $_ENV['NFE_CNPJ'],
+                $this->getCompanyCnpj(),
                 $result->ultNSU ?? $ultNSU,
                 $result->maxNSU ?? $ultNSU,
                 $cStat,

@@ -24,16 +24,22 @@
                     </a>
                 <?php endif; ?>
 
-                 <?php if (array_intersect(['ListEmployees', 'EmployeeAlerts'], $menuPermission)):
+                <?php if (array_intersect(['ListEmployees', 'EmployeeAlerts'], $menuPermission)):
                     $rhActive = in_array($this->data['menu'] ?? '', ['list-employees', 'employee-alerts'], true); ?>
-                <a class="nav-link <?= $rhActive ? 'active' : 'collapsed' ?>" href="#" data-bs-toggle="collapse" data-bs-target="#collapseHumanResources" aria-expanded="<?= $rhActive ? 'true' : 'false' ?>" aria-controls="collapseHumanResources">
-                    <div class="sb-nav-link-icon"><i class="fa-solid fa-address-card"></i></div> RH
-                    <div class="sb-sidenav-collapse-arrow"><i class="fas fa-angle-down"></i></div>
-                </a>
-                <div class="collapse <?= $rhActive ? 'show' : '' ?>" id="collapseHumanResources"><nav class="sb-sidenav-menu-nested nav">
-                <?php if (in_array('ListEmployees', $menuPermission, true)): ?><a class="nav-link <?= ($this->data['menu'] ?? '') === 'list-employees' ? 'active' : '' ?>" href="<?= $_ENV['URL_ADM'] ?>list-employees"> <div class="sb-nav-link-icon"><i class="fa-solid fa-clipboard-user"></i></div> Funcionários</a><?php endif; ?>
-                <?php if (in_array('EmployeeAlerts', $menuPermission, true)): ?><a class="nav-link <?= ($this->data['menu'] ?? '') === 'employee-alerts' ? 'active' : '' ?>" href="<?= $_ENV['URL_ADM'] ?>employee-alerts"> <div class="sb-nav-link-icon"><i class="fa-solid fa-exclamation-triangle"></i></div> Pendências e vencimentos</a><?php endif; ?>
-                </nav></div>
+                    <a class="nav-link <?= $rhActive ? 'active' : 'collapsed' ?>" href="#" data-bs-toggle="collapse" data-bs-target="#collapseHumanResources" aria-expanded="<?= $rhActive ? 'true' : 'false' ?>" aria-controls="collapseHumanResources">
+                        <div class="sb-nav-link-icon"><i class="fa-solid fa-address-card"></i></div> RH
+                        <div class="sb-sidenav-collapse-arrow"><i class="fas fa-angle-down"></i></div>
+                    </a>
+                    <div class="collapse <?= $rhActive ? 'show' : '' ?>" id="collapseHumanResources">
+                        <nav class="sb-sidenav-menu-nested nav">
+                            <?php if (in_array('ListEmployees', $menuPermission, true)): ?><a class="nav-link <?= ($this->data['menu'] ?? '') === 'list-employees' ? 'active' : '' ?>" href="<?= $_ENV['URL_ADM'] ?>list-employees">
+                                    <div class="sb-nav-link-icon"><i class="fa-solid fa-clipboard-user"></i></div> Funcionários
+                                </a><?php endif; ?>
+                            <?php if (in_array('EmployeeAlerts', $menuPermission, true)): ?><a class="nav-link <?= ($this->data['menu'] ?? '') === 'employee-alerts' ? 'active' : '' ?>" href="<?= $_ENV['URL_ADM'] ?>employee-alerts">
+                                    <div class="sb-nav-link-icon"><i class="fa-solid fa-exclamation-triangle"></i></div> Pendências e vencimentos
+                                </a><?php endif; ?>
+                        </nav>
+                    </div>
                 <?php endif; ?>
 
                 <?php if (in_array('ListOrders', $menuPermission)) : ?>
@@ -325,6 +331,7 @@
                 <?php
                 // Verifica se algum item do grupo está ativo para manter o menu aberto
                 $configMenuActive = in_array($this->data['menu'] ?? '', [
+                    'digital-certificate',
                     'list-access-levels',
                     'list-categories',
                     'list-packages',
@@ -334,7 +341,7 @@
 
                 // Verifica se o usuário tem permissão em pelo menos um item do grupo
                 $showConfigGroup = array_intersect(
-                    ['ListAccessLevels', 'ListCategories', 'ListPackages', 'ListGroupsPages', 'ListPages'],
+                    ['DigitalCertificate', 'ListAccessLevels', 'ListCategories', 'ListPackages', 'ListGroupsPages', 'ListPages'],
                     $menuPermission
                 );
                 ?>
@@ -356,6 +363,14 @@
                     ?>
                     <div class="collapse <?= $configMenuActive ? 'show' : '' ?>" id="collapseConfiguracoes">
                         <nav class="sb-sidenav-menu-nested nav">
+
+                            <?php if (in_array('DigitalCertificate', $menuPermission)) : ?>
+                                <a class="nav-link <?= (($this->data['menu'] ?? false) and ($this->data['menu'] == 'digital-certificate')) ? 'active' : '' ?>"
+                                    href="<?php echo $_ENV['URL_ADM'] ?>digital-certificate">
+                                    <div class="sb-nav-link-icon"><i class="fa-solid fa-certificate"></i></div>
+                                    Certificado Digital
+                                </a>
+                            <?php endif; ?>
 
                             <?php if (in_array('ListAccessLevels', $menuPermission)) : ?>
                                 <a class="nav-link <?= (($this->data['menu'] ?? false) && $this->data['menu'] == 'list-access-levels') ? 'active' : '' ?>"

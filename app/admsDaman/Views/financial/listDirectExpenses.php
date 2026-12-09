@@ -8,6 +8,21 @@ $filters =
     $this->data['filters']
     ?? [];
 
+
+/*
+ * Formatar moeda (R$ 1.234,56).
+ */
+$formatMoney =
+    static fn(float $value): string =>
+        'R$ ' . number_format($value, 2, ',', '.');
+
+
+/*
+ * Obra filtrada (para destacar a parte dela no rateio).
+ */
+$filteredProjectId =
+    (int) ($filters['project_id'] ?? 0);
+
 $projects =
     $this->data['projects']
     ?? [];
@@ -523,6 +538,17 @@ $getPaginationPages =
 
                             </div>
 
+
+                            <?php if ($filteredProjectId > 0): ?>
+
+                                <div class="small text-muted">
+
+                                    Despesas rateadas entram só com a parte desta obra.
+
+                                </div>
+
+                            <?php endif; ?>
+
                         </div>
 
                         <div class="fs-3 text-primary">
@@ -664,10 +690,83 @@ $getPaginationPages =
 
                                     <td>
 
-                                        <?= htmlspecialchars(
-                                            $expense['project_name']
-                                                ?? '-'
-                                        ); ?>
+                                        <?php if (!empty($expense['is_allocated'])): ?>
+
+                                            <!--
+                                            Rateio: <details> abre/fecha sem
+                                            JavaScript e sem quebrar a tabela.
+                                        -->
+                                            <details class="direct-expense-allocation">
+
+                                                <summary
+                                                    class="text-nowrap"
+                                                    title="Ver obras e valores do rateio">
+
+                                                    <span class="badge bg-info text-dark">
+
+                                                        <i class="fa-solid fa-code-branch"></i>
+
+                                                        Rateio ·
+                                                        <?= count($expense['allocations']); ?>
+                                                        obras
+
+                                                    </span>
+
+                                                </summary>
+
+
+                                                <ul class="list-unstyled small mb-0 mt-2">
+
+                                                    <?php foreach ($expense['allocations'] as $allocation): ?>
+
+                                                        <li
+                                                            class="d-flex
+                                                                   justify-content-between
+                                                                   gap-3
+                                                                   <?= $allocation['project_id'] === $filteredProjectId
+                                                                        ? 'fw-bold'
+                                                                        : ''; ?>">
+
+                                                            <span>
+
+                                                                <?= htmlspecialchars(
+                                                                    $allocation['project_name']
+                                                                ); ?>
+
+                                                                <?php if ($allocation['is_main']): ?>
+
+                                                                    <span class="text-muted">
+                                                                        (principal)
+                                                                    </span>
+
+                                                                <?php endif; ?>
+
+                                                            </span>
+
+                                                            <span class="text-nowrap">
+
+                                                                <?= $formatMoney(
+                                                                    $allocation['allocated_amount']
+                                                                ); ?>
+
+                                                            </span>
+
+                                                        </li>
+
+                                                    <?php endforeach; ?>
+
+                                                </ul>
+
+                                            </details>
+
+                                        <?php else: ?>
+
+                                            <?= htmlspecialchars(
+                                                $expense['project_name']
+                                                    ?? '-'
+                                            ); ?>
+
+                                        <?php endif; ?>
 
                                     </td>
 
@@ -725,16 +824,38 @@ $getPaginationPages =
 
                                     <td class="text-end fw-bold text-nowrap">
 
-                                        R$
-                                        <?= number_format(
+                                        <?php
+
+                                        $expenseAmount =
+                                            (float) ($expense['amount'] ?? 0);
+
+                                        $filteredAmount =
                                             (float) (
-                                                $expense['amount']
-                                                ?? 0
-                                            ),
-                                            2,
-                                            ',',
-                                            '.'
-                                        ); ?>
+                                                $expense['filtered_amount']
+                                                ?? $expenseAmount
+                                            );
+
+                                        ?>
+
+                                        <?= $formatMoney($filteredAmount); ?>
+
+
+                                        <?php if (abs($filteredAmount - $expenseAmount) >= 0.01): ?>
+
+                                            <!--
+                                            Com filtro de obra, o valor
+                                            mostrado é a parte da obra no
+                                            rateio; o total da despesa fica
+                                            logo abaixo.
+                                        -->
+                                            <div class="small text-muted fw-normal">
+
+                                                de
+                                                <?= $formatMoney($expenseAmount); ?>
+
+                                            </div>
+
+                                        <?php endif; ?>
 
                                     </td>
 
@@ -916,6 +1037,20 @@ $getPaginationPages =
                                                             $expense['project_name']
                                                                 ?? '-'
                                                         ); ?>
+
+                                                        <?php if (!empty($expense['is_allocated'])): ?>
+
+                                                            <div class="small text-muted">
+
+                                                                <i class="fa-solid fa-code-branch"></i>
+
+                                                                Rateada entre
+                                                                <?= count($expense['allocations']); ?>
+                                                                obras
+
+                                                            </div>
+
+                                                        <?php endif; ?>
 
                                                     </div>
 
@@ -1166,3 +1301,20 @@ $getPaginationPages =
     </div>
 
 </div>
+
+<style>
+    /* Rateio na listagem: remove o marcador padrão do <details>. */
+    .direct-expense-allocation > summary {
+        list-style: none;
+        cursor: pointer;
+        display: inline-block;
+    }
+
+    .direct-expense-allocation > summary::-webkit-details-marker {
+        display: none;
+    }
+
+    .direct-expense-allocation[open] {
+        min-width: 240px;
+    }
+</style>
