@@ -1,0 +1,202 @@
+/*
+ * ============================================================
+ * TELAS DE ACESSO (login, esqueci a senha, nova senha)
+ * ============================================================
+ *
+ * Desktop: imagem à esquerda, formulário à direita.
+ * Celular: imagem vira uma faixa no topo.
+ *
+ * A imagem fica em public/admsDaman/image/login/login-background.jpg.
+ * Para outro cliente, basta trocar esse arquivo e a cor --brand.
+ */
+
+:root {
+    --brand: #F3C710;
+    --brand-hover: #DDB40B;
+    --brand-text: #1A1A1A;
+    --panel-bg: #141414;
+    --panel-muted: #9A9A9A;
+}
+
+html,
+body.login-page {
+    height: 100%;
+}
+
+body.login-page {
+    margin: 0;
+    background: var(--panel-bg);
+}
+
+.login-shell {
+    display: flex;
+    min-height: 100vh;
+}
+
+
+/* ---------- Imagem ---------- */
+
+.login-hero {
+    position: relative;
+    flex: 1 1 60%;
+    background-color: #6f6f6f;
+    background-size: cover;
+    background-position: center;
+}
+
+/* Degradê suave na junção com o painel */
+.login-hero::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, rgba(20, 20, 20, 0) 75%, rgba(20, 20, 20, .55) 100%);
+}
+
+
+/* ---------- Painel do formulário ---------- */
+
+.login-panel {
+    flex: 0 0 440px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 48px 44px;
+    background: var(--panel-bg);
+    color: #EDEDED;
+}
+
+.login-box {
+    width: 100%;
+    max-width: 360px;
+    margin: 0 auto;
+}
+
+.login-eyebrow {
+    color: var(--brand);
+    font-size: .75rem;
+    font-weight: 600;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+}
+
+.login-title {
+    font-size: 1.75rem;
+    font-weight: 600;
+    margin: .35rem 0 .35rem;
+}
+
+.login-subtitle {
+    color: var(--panel-muted);
+    font-size: .925rem;
+    margin-bottom: 1.75rem;
+}
+
+.login-panel .form-control {
+    background-color: #1F1F1F;
+    border-color: #333;
+}
+
+.login-panel .form-control:focus {
+    border-color: var(--brand);
+    box-shadow: 0 0 0 .2rem rgba(243, 199, 16, .2);
+}
+
+.login-panel .form-floating > label {
+    color: var(--panel-muted);
+}
+
+/* Botão mostrar/ocultar senha dentro do grupo */
+.login-panel .btn-toggle-password {
+    background-color: #1F1F1F;
+    border-color: #333;
+    color: var(--panel-muted);
+}
+
+.login-panel .btn-toggle-password:hover,
+.login-panel .btn-toggle-password:focus {
+    color: var(--brand);
+}
+
+.btn-brand {
+    --bs-btn-bg: var(--brand);
+    --bs-btn-border-color: var(--brand);
+    --bs-btn-color: var(--brand-text);
+    --bs-btn-hover-bg: var(--brand-hover);
+    --bs-btn-hover-border-color: var(--brand-hover);
+    --bs-btn-hover-color: var(--brand-text);
+    --bs-btn-active-bg: var(--brand-hover);
+    --bs-btn-active-border-color: var(--brand-hover);
+    --bs-btn-active-color: var(--brand-text);
+    --bs-btn-disabled-bg: var(--brand);
+    --bs-btn-disabled-border-color: var(--brand);
+    --bs-btn-disabled-color: var(--brand-text);
+    font-weight: 600;
+    padding: .7rem 1rem;
+}
+
+.login-link {
+    color: var(--panel-muted);
+    font-size: .875rem;
+    text-decoration: none;
+}
+
+.login-link:hover {
+    color: var(--brand);
+}
+
+.login-capslock {
+    color: var(--brand);
+    font-size: .8rem;
+}
+
+.login-footer {
+    color: #5E5E5E;
+    font-size: .75rem;
+    margin-top: 2.5rem;
+}
+
+
+/* ---------- Celular / tablet ---------- */
+
+@media (max-width: 991.98px) {
+
+    .login-shell {
+        flex-direction: column;
+    }
+
+    .login-hero {
+        flex: 0 0 34vh;
+        min-height: 200px;
+    }
+
+    .login-hero::after {
+        background: linear-gradient(180deg, rgba(20, 20, 20, 0) 60%, rgba(20, 20, 20, .9) 100%);
+    }
+
+    .login-panel {
+        flex: 1 1 auto;
+        justify-content: flex-start;
+        padding: 32px 24px 40px;
+    }
+}
+
+
+/*
+ * Autopreenchimento do navegador (e-mail/senha salvos):
+ * sem isto o Chrome pinta o campo de azul-claro/azulado,
+ * fora do padrão do painel escuro.
+ */
+.login-panel .form-control:-webkit-autofill,
+.login-panel .form-control:-webkit-autofill:hover,
+.login-panel .form-control:-webkit-autofill:focus {
+    -webkit-text-fill-color: #EDEDED;
+    caret-color: #EDEDED;
+    -webkit-box-shadow: 0 0 0 1000px #1F1F1F inset;
+    box-shadow: 0 0 0 1000px #1F1F1F inset;
+    transition: background-color 9999s ease-out 0s;
+}
+
+.login-panel .form-control:-webkit-autofill:focus {
+    -webkit-box-shadow: 0 0 0 1000px #1F1F1F inset, 0 0 0 .2rem rgba(243, 199, 16, .2);
+    box-shadow: 0 0 0 1000px #1F1F1F inset, 0 0 0 .2rem rgba(243, 199, 16, .2);
+}

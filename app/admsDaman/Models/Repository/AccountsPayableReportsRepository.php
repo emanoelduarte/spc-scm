@@ -2326,6 +2326,13 @@ class AccountsPayableReportsRepository extends DbConnection
 
 
                 /*
+                * Situação da NF-e na SEFAZ (cancelled = cancelada
+                * pelo emissor depois de lançada).
+                */
+                nfe.status AS nfe_status,
+
+
+                /*
                 * Obra.
                 */
                 COALESCE(
@@ -2548,6 +2555,29 @@ class AccountsPayableReportsRepository extends DbConnection
                 $stmt->fetchAll(
                     PDO::FETCH_ASSOC
                 );
+
+
+            /*
+            * NF-e cancelada pelo emissor: a parcela continua na
+            * provisão (o valor não some sem ninguém decidir), mas
+            * sai marcada na tela, no PDF e no Excel, e a baixa
+            * fica bloqueada até o lançamento ser resolvido.
+            */
+            foreach ($rows as &$markedRow) {
+
+                $markedRow['nfe_cancelled'] =
+                    ($markedRow['nfe_status'] ?? null) === 'cancelled';
+
+                if ($markedRow['nfe_cancelled']) {
+
+                    $markedRow['document_number'] =
+                        (string) ($markedRow['document_number'] ?? '')
+                        . ' (NF-e CANCELADA)';
+                }
+            }
+
+            unset($markedRow);
+
 
 
             /*

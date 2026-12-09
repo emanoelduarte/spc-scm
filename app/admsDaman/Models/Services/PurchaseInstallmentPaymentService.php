@@ -2,6 +2,7 @@
 
 namespace App\admsDaman\Models\Services;
 
+use App\admsDaman\Models\Repository\NfeRepository;
 use App\admsDaman\Models\Repository\PurchaseInstallmentsRepository;
 use App\admsDaman\Models\Repository\PurchaseInstallmentPaymentsRepository;
 use DateTime;
@@ -297,6 +298,37 @@ class PurchaseInstallmentPaymentService extends DbConnection
 
                 throw new InvalidArgumentException(
                     'Esta parcela foi renegociada e não pode receber nova baixa. Realize o pagamento nas parcelas do acordo.'
+                );
+            }
+
+
+            /*
+             * NF-e cancelada pelo emissor na SEFAZ: não pagar.
+             *
+             * O certo é excluir o lançamento ou lançar a nota
+             * substituta. A regra fica aqui (e não só na tela)
+             * para valer em qualquer caminho de baixa.
+             */
+            $linkedNfe =
+                (new NfeRepository())
+                    ->getNfeByInstallmentId(
+                        $installmentId
+                    );
+
+            if (
+                $linkedNfe !== null
+                &&
+                ($linkedNfe['status'] ?? '') === 'cancelled'
+            ) {
+
+                throw new InvalidArgumentException(
+                    'A NF-e ' . $linkedNfe['nfe_number']
+                    . ' foi cancelada pelo emissor na SEFAZ'
+                    . (!empty($linkedNfe['cancelled_at'])
+                        ? ' em ' . date('d/m/Y', strtotime($linkedNfe['cancelled_at']))
+                        : '')
+                    . '. A baixa está bloqueada: exclua este lançamento'
+                    . ' ou lance a nota substituta.'
                 );
             }
 

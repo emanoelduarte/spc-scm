@@ -7,14 +7,26 @@ use App\admsDaman\Models\Repository\NfeRepository;
 use App\admsDaman\Models\Services\DigitalCertificateService;
 use App\admsDaman\Models\Repository\PurchaseDocumentsRepository;
 use App\admsDaman\Views\Services\LoadViewService;
+use DateTimeImmutable;
 
 /**
  * Controller para listar as NF-e recebidas.
+ *
+ * Duas abas (pendentes / conferidas) com os mesmos filtros:
+ *
+ *   section    pending | checked
+ *   page       página da aba atual
+ *   q          número, fornecedor, CNPJ ou chave
+ *   date_from  emissão a partir de (Y-m-d)
+ *   date_to    emissão até (Y-m-d)
+ *   situation  ver NfeRepository::SITUATIONS
  *
  * @author Emanoel
  */
 class ListNfes
 {
+    private const LIMIT_RESULT = 15;
+
     /**
      * Dados enviados para a View.
      *
@@ -23,231 +35,93 @@ class ListNfes
     private array|string|null $data = null;
 
 
-    /**
-     * Recuperar e listar as NF-e cadastradas.
-     *
-     * Os dois accordions possuem paginação independente:
-     *
-     * - pending_page = NF-e pendentes;
-     * - checked_page = NF-e conferidas.
-     *
-     * @return void
-     */
     public function index(): void
     {
-        /*
-         * Quantidade de registros exibidos
-         * em cada accordion.
-         */
-        $limitResult = 10;
+        $get = filter_input_array(INPUT_GET, FILTER_UNSAFE_RAW) ?? [];
 
 
         /*
          * =====================================================
-         * PÁGINAS ATUAIS
+         * FILTROS
          * =====================================================
          */
-        $pendingPage =
-            filter_input(
-                INPUT_GET,
-                'pending_page',
-                FILTER_VALIDATE_INT
-            );
+        $filters = [
+            'q' => mb_substr(trim((string) ($get['q'] ?? '')), 0, 100),
+            'date_from' => $this->normalizeDate($get['date_from'] ?? null),
+            'date_to' => $this->normalizeDate($get['date_to'] ?? null),
+            'situation' => array_key_exists((string) ($get['situation'] ?? ''), NfeRepository::SITUATIONS)
+                ? (string) $get['situation']
+                : '',
+        ];
+
+        $section =
+            ($get['section'] ?? '') === 'checked'
+                ? 'checked'
+                : 'pending';
+
+        $page = max(1, (int) ($get['page'] ?? 1));
 
 
-        $checkedPage =
-            filter_input(
-                INPUT_GET,
-                'checked_page',
-                FILTER_VALIDATE_INT
-            );
-
-
-        $pendingPage =
-            $pendingPage && $pendingPage > 0
-                ? $pendingPage
-                : 1;
-
-
-        $checkedPage =
-            $checkedPage && $checkedPage > 0
-                ? $checkedPage
-                : 1;
+        $nfeRepository = new NfeRepository();
 
 
         /*
-         * Accordion que deve permanecer aberto
-         * após clicar na paginação.
-         */
-        $activeSection =
-            filter_input(
-                INPUT_GET,
-                'section',
-                FILTER_UNSAFE_RAW
-            );
-
-
-        if (
-            !in_array(
-                $activeSection,
-                ['pending', 'checked'],
-                true
-            )
-        ) {
-            $activeSection = 'pending';
-        }
-
-
-        $nfeRepository =
-            new NfeRepository();
-
-
-        /*
-         * Recuperar informações da última
-         * sincronização com a SEFAZ.
+         * Última sincronização com a SEFAZ.
          */
         $this->data['nfe_sync'] =
             $nfeRepository->getSyncData(
-                (new DigitalCertificateService())
-                    ->getCompanyCnpj()
+                (new DigitalCertificateService())->getCompanyCnpj()
             );
 
 
         /*
          * =====================================================
-         * TOTAIS
+         * TOTAIS DAS ABAS (com os filtros)
          * =====================================================
          */
-        $pendingTotal =
-            $nfeRepository
-                ->countNfesByCheckedStatus(0);
+        $pendingTotal = $nfeRepository->countNfesByCheckedStatus(0, $filters);
 
+        $checkedTotal = $nfeRepository->countNfesByCheckedStatus(1, $filters);
 
-        $checkedTotal =
-            $nfeRepository
-                ->countNfesByCheckedStatus(1);
+        $total = $section === 'checked' ? $checkedTotal : $pendingTotal;
 
+        $totalPages = max(1, (int) ceil($total / self::LIMIT_RESULT));
 
-        $pendingTotalPages =
-            max(
-                1,
-                (int) ceil(
-                    $pendingTotal
-                    / $limitResult
-                )
-            );
-
-
-        $checkedTotalPages =
-            max(
-                1,
-                (int) ceil(
-                    $checkedTotal
-                    / $limitResult
-                )
-            );
-
-
-        /*
-         * Evitar página inexistente caso registros
-         * tenham sido movidos entre os accordions.
-         */
-        $pendingPage =
-            min(
-                $pendingPage,
-                $pendingTotalPages
-            );
-
-
-        $checkedPage =
-            min(
-                $checkedPage,
-                $checkedTotalPages
-            );
+        $page = min($page, $totalPages);
 
 
         /*
          * =====================================================
-         * NF-e PENDENTES
+         * NF-e DA ABA ATUAL
          * =====================================================
          */
-        $nfesPending =
-            $nfeRepository
-                ->getNfesByCheckedStatus(
-                    0,
-                    $pendingPage,
-                    $limitResult
-                );
+        $nfes = $nfeRepository->getNfesByCheckedStatus(
+            $section === 'checked' ? 1 : 0,
+            $page,
+            self::LIMIT_RESULT,
+            $filters
+        );
 
 
         /*
-         * =====================================================
-         * NF-e CONFERIDAS
-         * =====================================================
+         * Resumo financeiro só das notas da página que têm
+         * lançamento (evita carregar o financeiro inteiro).
          */
-        $nfesChecked =
-            $nfeRepository
-                ->getNfesByCheckedStatus(
-                    1,
-                    $checkedPage,
-                    $limitResult
-                );
-
-
-        /*
-         * =====================================================
-         * RESUMO FINANCEIRO DAS NF-e CONFERIDAS
-         * =====================================================
-         *
-         * Recuperar somente o resumo financeiro das NF-e
-         * que aparecem na página atual do accordion.
-         *
-         * Isso evita carregar dados financeiros de todas
-         * as notas apenas para exibir uma página.
-         */
-        $nfeIds =
-            array_values(
-                array_filter(
-                    array_map(
-                        'intval',
-                        array_column(
-                            $nfesChecked,
-                            'id'
-                        )
-                    ),
-                    static fn(int $id): bool =>
-                        $id > 0
-                )
-            );
-
-
-        $purchaseDocumentsRepository =
-            new PurchaseDocumentsRepository();
-
+        $launchedIds = array_values(array_filter(
+            array_map(
+                static fn(array $nfe): int => !empty($nfe['purchase_document_id']) ? (int) $nfe['id'] : 0,
+                $nfes
+            )
+        ));
 
         $financialSummaryByNfeId =
-            !empty($nfeIds)
-                ? $purchaseDocumentsRepository
-                    ->getFinancialSummaryByNfeIds(
-                        $nfeIds
-                    )
+            !empty($launchedIds)
+                ? (new PurchaseDocumentsRepository())->getFinancialSummaryByNfeIds($launchedIds)
                 : [];
 
-
-        foreach ($nfesChecked as &$nfe) {
-
-            $nfeId =
-                (int) (
-                    $nfe['id']
-                    ?? 0
-                );
-
-
-            $nfe['financial'] =
-                $financialSummaryByNfeId[$nfeId]
-                ?? null;
+        foreach ($nfes as &$nfe) {
+            $nfe['financial'] = $financialSummaryByNfeId[(int) $nfe['id']] ?? null;
         }
-
 
         unset($nfe);
 
@@ -257,87 +131,62 @@ class ListNfes
          * DADOS DA VIEW
          * =====================================================
          */
-        $this->data['nfes_pending'] =
-            $nfesPending;
+        $this->data['nfes'] = $nfes;
 
+        $this->data['section'] = $section;
 
-        $this->data['nfes_checked'] =
-            $nfesChecked;
+        $this->data['filters'] = $filters;
 
+        $this->data['situations'] = NfeRepository::SITUATIONS;
 
-        $this->data['pagination_pending'] = [
-            'current_page' =>
-                $pendingPage,
+        $this->data['counters'] = $nfeRepository->getSituationCounters();
 
-            'total_pages' =>
-                $pendingTotalPages,
+        $this->data['totals'] = [
+            'pending' => $pendingTotal,
+            'checked' => $checkedTotal,
+        ];
 
-            'total_records' =>
-                $pendingTotal,
-
-            'limit' =>
-                $limitResult,
+        $this->data['pagination'] = [
+            'current_page' => $page,
+            'total_pages' => $totalPages,
+            'total_records' => $total,
+            'limit' => self::LIMIT_RESULT,
         ];
 
 
-        $this->data['pagination_checked'] = [
-            'current_page' =>
-                $checkedPage,
+        $pageLayoutService = new PageLayoutService();
 
-            'total_pages' =>
-                $checkedTotalPages,
+        $this->data = array_merge(
+            $this->data,
+            $pageLayoutService->configurePageElements([
+                'title_head' => 'NF-e Recebidas',
+                'menu' => 'list-nfes',
+                'buttonPermissions' => [],
+            ])
+        );
 
-            'total_records' =>
-                $checkedTotal,
-
-            'limit' =>
-                $limitResult,
-        ];
-
-
-        $this->data['active_section'] =
-            $activeSection;
-
-
-        /*
-         * Configurar elementos da página.
-         */
-        $pageElements = [
-            'title_head' =>
-                'NF-e Recebidas',
-
-            'menu' =>
-                'list-nfes',
-
-            'buttonPermissions' =>
-                [],
-        ];
+        (new LoadViewService(
+            'admsDaman/Views/nfes/list',
+            $this->data
+        ))->loadView();
+    }
 
 
-        $pageLayoutService =
-            new PageLayoutService();
+    /**
+     * Aceitar somente datas válidas Y-m-d.
+     */
+    private function normalizeDate(mixed $date): ?string
+    {
+        $date = trim((string) $date);
 
+        if ($date === '') {
+            return null;
+        }
 
-        $this->data =
-            array_merge(
-                $this->data,
-                $pageLayoutService
-                    ->configurePageElements(
-                        $pageElements
-                    )
-            );
+        $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
 
-
-        /*
-         * Carregar a View.
-         */
-        $loadView =
-            new LoadViewService(
-                'admsDaman/Views/nfes/list',
-                $this->data
-            );
-
-
-        $loadView->loadView();
+        return $parsed !== false && $parsed->format('Y-m-d') === $date
+            ? $date
+            : null;
     }
 }

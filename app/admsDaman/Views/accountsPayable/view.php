@@ -436,6 +436,10 @@ $difference =
      */
     include './app/admsDaman/Views/partials/alerts.php';
 
+    // NF-e deste lançamento cancelada na SEFAZ?
+    $cancelledNfeDocumentId = (int) ($purchaseDocument['id'] ?? 0);
+    include './app/admsDaman/Views/partials/cancelledNfeAlert.php';
+
     ?>
 
 

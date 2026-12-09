@@ -1,43 +1,44 @@
-
 <?php
-    use App\admsDaman\Helpers\CSRFHelper;
+
+use App\admsDaman\Helpers\CSRFHelper;
+
+$email = htmlspecialchars((string) ($this->data['form']['email'] ?? ''), ENT_QUOTES);
+
 ?>
-<div class="col-lg-5">
-    <div class="card shadow-lg border-0 rounded-lg mt-5">
-        <div class="card-header">
-            <h3 class="text-center font-weight-light my-4">Recuperar a senha</h3>
 
+<div class="login-eyebrow">Recuperar acesso</div>
 
-            <div class="card-body">
+<h1 class="login-title">Esqueceu a senha?</h1>
 
-                <?php
-                // Incluir arquivo responsável por alerta
-                include './app/admsDaman/Views/partials/alerts.php';
-                ?>
+<p class="login-subtitle">Informe seu e-mail e enviaremos as instruções para criar uma nova senha.</p>
 
-                <!-- Formulário recuperar a senha -->
-                <form action="" method="POST">
+<?php include './app/admsDaman/Views/partials/alerts.php'; ?>
 
-                    <!-- Campo oculto para o token CSRF para proteger o formulário contra ataques de falsificação de solicitação entre site -->
-                    <input type="hidden" name="csrf_token" value="<?php echo CSRFHelper::generateCSRFToken('form_forgot_password'); ?>" id="">
+<form action="" method="POST" data-auth-form novalidate>
 
-                    <!-- Campo para email -->
-                    <div class="form-floating mb-3">
-                        <input type="email" class="form-control" name="email" id="email" value="<?php echo $this->data['form']['email'] ?? ''; ?>" placeholder="Seu melhor email"><br><br>
-                        <label for="email"> E-mail: </label>
-                    </div>
+    <input type="hidden" name="csrf_token" value="<?= CSRFHelper::generateCSRFToken('form_forgot_password'); ?>">
 
-                    <div class="form-floating mb-3">
-                        <button type="submit" class="btn btn-primary btn-sm">Recuperar Senha</button> <br><br>
-                    </div>
-
-                </form>
-            </div>
-            <div class="card-footer text-center py-3">
-                <div class="small">
-                    <a href="<?php echo $_ENV['URL_ADM'] ?>login">Clique aqui</a> para acessar<br><br>
-                </div>
-            </div>
-        </div>
+    <div class="form-floating mb-4">
+        <input
+            type="email"
+            class="form-control"
+            id="email"
+            name="email"
+            value="<?= $email; ?>"
+            placeholder="E-mail"
+            autocomplete="email"
+            autofocus
+            required>
+        <label for="email">E-mail</label>
     </div>
-</div>
+
+    <button type="submit" class="btn btn-brand w-100 mb-4" data-loading-text="Enviando...">
+        Enviar instruções
+    </button>
+
+    <a href="<?= $_ENV['URL_ADM']; ?>login" class="login-link">
+        <i class="fa-solid fa-arrow-left me-1"></i>
+        Voltar para o login
+    </a>
+
+</form>

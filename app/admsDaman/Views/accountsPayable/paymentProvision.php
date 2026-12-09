@@ -366,6 +366,10 @@ $allowedWeeks =
     include
         './app/admsDaman/Views/partials/alerts.php';
 
+    // NF-e canceladas: as parcelas aparecem marcadas na provisão
+    include
+        './app/admsDaman/Views/partials/cancelledNfeAlert.php';
+
     ?>
 
 

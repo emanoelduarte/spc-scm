@@ -7,6 +7,7 @@ use App\admsDaman\Controllers\Services\Validation\ValidationEmailService;
 use App\admsDaman\Helpers\CSRFHelper;
 use App\admsDaman\Helpers\GenerateLog;
 use App\admsDaman\Models\Repository\ResetPasswordRepository;
+use App\admsDaman\Models\Services\LoginThrottleService;
 use App\admsDaman\Views\Services\LoadViewService;
 
 /**
@@ -94,20 +95,52 @@ class ForgotPassword
             return;
         }
 
+        /*
+         * Limite de pedidos (3 por e-mail e 10 por IP, por hora).
+         * Conta todo pedido, exista o e-mail ou não: cada um
+         * dispararia um e-mail.
+         */
+        $email = trim((string) $this->data['form']['email']);
+
+        $ip = LoginThrottleService::clientIp();
+
+        $throttle = new LoginThrottleService('forgot_password');
+
+        $status = $throttle->check($email, $ip);
+
+        if ($status['blocked']) {
+
+            GenerateLog::generateLog('warning', 'Recuperação de senha bloqueada por excesso de pedidos.', [
+                'email' => $email,
+                'ip' => $ip,
+            ]);
+
+            $_SESSION['error'] =
+                'Muitos pedidos de recuperação. Tente novamente em '
+                . $status['minutes'] . ' minuto' . ($status['minutes'] > 1 ? 's' : '') . '.';
+
+            $this->viewForgotPassword();
+
+            return;
+        }
+
+        $throttle->register($email, $ip);
+
+
         // Instanciar o Repository para buscar o usuário
         $viewUser = new ResetPasswordRepository();
-        $this->data['user'] = $viewUser->getUser((string) $this->data['form']['email']);
+        $this->data['user'] = $viewUser->getUser($email);
 
-        // Verificar se foi encontrado no banco de dados e retornou
+        /*
+         * E-mail não cadastrado: mesma resposta do caso de
+         * sucesso, para a tela não revelar quais e-mails
+         * existem no sistema. O motivo fica só no log.
+         */
         if (!$this->data['user']) {
-            // Gerrar o erro e redirecionar, caso negativo
-            GenerateLog::generateLog("error", "Usuário não encontrado", ['email' => (string) $this->data['form']['email']]);
 
-            // Redirecionar o usuário para a página de recuperar usuárip
-            $_SESSION['error'] = "E-mail de recuperação não enviado, tente novamente ou entre em contato com o e-mail {$_ENV['EMAIL_ADM']}";
-            header("Location: {$_ENV['URL_ADM']}forgot-password");
-            $this->viewForgotPassword();
-            return;
+            GenerateLog::generateLog("error", "Usuário não encontrado", ['email' => $email]);
+
+            $this->redirectWithGenericSuccess();
         }
 
         // Instanciar o serviço para recuperar a senha
@@ -130,9 +163,22 @@ class ForgotPassword
             return;
         }
 
-        // Criar a mensagem de sucesso ao editar
-        $_SESSION['success'] = "Um email de recuperação foi enviado para o email informado! Acesse sua caixa de e-mail para recuperar a senha.";
+
+        $this->redirectWithGenericSuccess();
+    }
+
+
+    /**
+     * Resposta única para e-mail cadastrado ou não.
+     */
+    private function redirectWithGenericSuccess(): never
+    {
+        $_SESSION['success'] =
+            'Se o e-mail informado estiver cadastrado, você receberá as instruções '
+            . 'para criar uma nova senha. Confira também a caixa de spam.';
 
         header("Location: {$_ENV['URL_ADM']}login");
+
+        exit;
     }
 }

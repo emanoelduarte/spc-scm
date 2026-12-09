@@ -2,6 +2,7 @@
 
 namespace App\admsDaman\Controllers\nfes;
 
+use App\admsDaman\Helpers\CSRFHelper;
 use App\admsDaman\Models\Repository\NfeRepository;
 use App\admsDaman\Models\Repository\PurchaseDocumentsRepository;
 
@@ -22,6 +23,43 @@ class UncheckNfe
      */
     public function index(string|int $id): void
     {
+        /*
+         * Só POST com token CSRF (antes era um link simples).
+         */
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+
+            $_SESSION['error'] =
+                'Operação inválida.';
+
+            $this->redirectToList();
+        }
+
+        $token =
+            (string) (
+                filter_input(
+                    INPUT_POST,
+                    'csrf_token',
+                    FILTER_UNSAFE_RAW
+                )
+                ?? ''
+            );
+
+        if (
+            $token === ''
+            ||
+            !CSRFHelper::validateCSRFToken(
+                'form_uncheck_nfe',
+                $token
+            )
+        ) {
+
+            $_SESSION['error'] =
+                'Token de segurança inválido ou expirado. Tente novamente.';
+
+            $this->redirectToList();
+        }
+
+
         $nfeId = (int) $id;
 
 

@@ -121,6 +121,25 @@ class ManifestNfeAwareness
             }
 
 
+            /*
+             * Prazo de 10 dias encerrado: a SEFAZ rejeitaria o
+             * evento. Evita a consulta inútil.
+             */
+            if (
+                NfeDistributionService::isAwarenessExpired(
+                    $nfe['issue_date'] ?? null
+                )
+            ) {
+
+                $_SESSION['warning'] =
+                    'O prazo da Ciência da Emissão desta NF-e terminou em '
+                    . NfeDistributionService::awarenessDeadline($nfe['issue_date'])->format('d/m/Y')
+                    . '. A SEFAZ não libera mais o XML completo: solicite o arquivo ao fornecedor.';
+
+                $this->redirect();
+            }
+
+
             $accessKey =
                 (string) (
                     $nfe['access_key']

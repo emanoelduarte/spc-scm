@@ -52,6 +52,24 @@ abstract class DbConnection
                         PDO::ATTR_EMULATE_PREPARES => false,
                     ]
                 );
+
+
+                /*
+                 * Fuso horário da sessão = fuso do PHP (APP_TIMEZONE).
+                 *
+                 * Sem isso, NOW() / CURDATE() / CURRENT_TIMESTAMP
+                 * seguem o fuso do servidor MySQL, que em hospedagem
+                 * costuma ser UTC: datas gravadas 3h adiantadas e,
+                 * entre 21h e meia-noite, CURDATE() já no dia
+                 * seguinte (parcela "vencida" no dia do vencimento).
+                 *
+                 * Usa o deslocamento (ex.: -03:00) e não o nome do
+                 * fuso, porque muitas hospedagens não carregam a
+                 * tabela de fusos do MySQL.
+                 */
+                self::$connect->exec(
+                    "SET time_zone = '" . date('P') . "'"
+                );
             }
 
 

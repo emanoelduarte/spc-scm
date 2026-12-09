@@ -1,7 +1,5 @@
 <?php
 
-session_start(); // Inicia a sessão para se trabalhar com vaviáveis de sessão
-
 // ini_set('display_errors', 1);
 // ini_set('output_buffering', 'Off');
 // error_reporting(E_ALL);
@@ -14,6 +12,30 @@ require './vendor/autoload.php';
 // Instanciar a dependência de variaves de ambiente
 $dotenv = Dotenv\Dotenv::createUnsafeImmutable(__DIR__);
 $dotenv->load();
+
+/*
+ * Host canônico ANTES da sessão: quem entra pelo host com/sem
+ * www diferente do URL_ADM é levado para o host certo, para o
+ * cookie de sessão nascer no mesmo host para onde o login
+ * redireciona (antes era preciso logar duas vezes).
+ */
+App\admsDaman\Helpers\CanonicalHost::enforce();
+
+/*
+ * Cookie de sessão:
+ * - httponly: JavaScript não lê o cookie (protege contra roubo de sessão via XSS);
+ * - samesite Lax: não é enviado em POST vindo de outro site;
+ * - secure: só trafega por HTTPS quando o acesso é HTTPS.
+ */
+session_set_cookie_params([
+    'lifetime' => 0,
+    'path' => '/',
+    'httponly' => true,
+    'samesite' => 'Lax',
+    'secure' => App\admsDaman\Helpers\CanonicalHost::isHttps(),
+]);
+
+session_start(); // Inicia a sessão para se trabalhar com variáveis de sessão
 
 // Definir a timezone
 date_default_timezone_set($_ENV['APP_TIMEZONE']);

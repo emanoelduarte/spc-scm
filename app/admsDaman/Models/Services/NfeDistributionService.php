@@ -13,6 +13,47 @@ use NFePHP\NFe\Common\Standardize;
  */
 class NfeDistributionService
 {
+    /**
+     * Prazo da Ciência da Emissão: até 10 dias da autorização
+     * da NF-e (Ajuste SINIEF 07/05). Depois disso a SEFAZ
+     * rejeita o evento e não libera mais o XML completo.
+     */
+    public const AWARENESS_DEADLINE_DAYS = 10;
+
+
+    /**
+     * Último dia para registrar a Ciência da Emissão.
+     *
+     * Usa a data de emissão: a autorização costuma ser no mesmo
+     * dia, e um cálculo pela emissão nunca promete um prazo
+     * maior do que o real.
+     */
+    public static function awarenessDeadline(?string $issueDate): ?\DateTimeImmutable
+    {
+        if (empty($issueDate)) {
+            return null;
+        }
+
+        try {
+            return (new \DateTimeImmutable($issueDate))
+                ->setTime(23, 59, 59)
+                ->modify('+' . self::AWARENESS_DEADLINE_DAYS . ' days');
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+
+    /**
+     * O prazo da Ciência da Emissão já terminou?
+     */
+    public static function isAwarenessExpired(?string $issueDate): bool
+    {
+        $deadline = self::awarenessDeadline($issueDate);
+
+        return $deadline !== null && $deadline < new \DateTimeImmutable();
+    }
+
     private NfeRepository $nfeRepository;
 
     private DigitalCertificateService $certificateService;

@@ -5,6 +5,8 @@ namespace App\admsDaman\Controllers\login;
 use App\admsDaman\Controllers\Services\Validation\ValidationLoginService;
 use App\admsDaman\Controllers\Services\ValidationUserLogin;
 use App\admsDaman\Helpers\CSRFHelper;
+use App\admsDaman\Helpers\GenerateLog;
+use App\admsDaman\Models\Services\LoginThrottleService;
 use App\admsDaman\Views\Services\LoadViewService;
 
 /**
@@ -58,6 +60,35 @@ class Login
      */
     private function login()
     {
+        $throttle = new LoginThrottleService();
+
+        $login = trim((string) ($this->data['form']['username'] ?? ''));
+
+        $ip = LoginThrottleService::clientIp();
+
+
+        /*
+         * Muitas tentativas erradas: nem confere a senha.
+         * A mensagem é igual exista o usuário ou não.
+         */
+        $status = $throttle->check($login, $ip);
+
+        if ($status['blocked']) {
+
+            GenerateLog::generateLog('warning', 'Login bloqueado por excesso de tentativas.', [
+                'login' => $login,
+                'ip' => $ip,
+            ]);
+
+            $_SESSION['error'] =
+                'Muitas tentativas de acesso. Tente novamente em '
+                . $status['minutes'] . ' minuto' . ($status['minutes'] > 1 ? 's' : '') . '.';
+
+            $this->viewLogin();
+
+            return;
+        }
+
         // Validar os dados do formulário instanciando a validação
         // Instaciar a classe que valida os dados do formulário com Rakit
         $validationLogin = new ValidationLoginService();
@@ -76,9 +107,25 @@ class Login
         $result = $validationUserLogin->validationUserLogin($this->data['form']);
 
         if ($result) {
+
+            // Login certo: zera as falhas deste usuário.
+            $throttle->clear($login);
+
+            /*
+             * Novo ID de sessão a cada login (evita "fixação de
+             * sessão": um ID conhecido antes do login não serve
+             * depois dele). Os dados da sessão são mantidos.
+             */
+            session_regenerate_id(true);
+
             // Redirecionar o usuário para a página dashboard
             header("Location: {$_ENV['URL_ADM']}dashboard");
+            exit;
+
         } else {
+
+            $throttle->registerFailure($login, $ip);
+
             // Chamar o método carregar a view Login
             $this->viewLogin();
             return;

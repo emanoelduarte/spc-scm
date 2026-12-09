@@ -4,6 +4,9 @@
 # Ignora todos os arquivos do diretório logs
 /logs/*
 
+# Ignora todos os arquivos do diretório docs
+/docs/
+
 # Exceto o arquivo .empty
 !logs/.empty
 

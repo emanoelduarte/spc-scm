@@ -50,6 +50,13 @@ class FinancialRenegotiationsRepository extends DbConnection
                     ON payments.adms_daman_purchase_installment_id = pi.id
                 WHERE supplier.supplier_status = 1
                   AND pi.status NOT IN ('OK', 'RN')
+                  /* NF-e cancelada na SEFAZ não entra em acordo */
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM adms_daman_nfes cancelled_nfe
+                      WHERE cancelled_nfe.id = pd.adms_daman_nfe_id
+                        AND cancelled_nfe.status = 'cancelled'
+                  )
                   AND GREATEST(
                         pi.original_amount - COALESCE(payments.principal_paid, 0),
                         0
@@ -148,6 +155,13 @@ class FinancialRenegotiationsRepository extends DbConnection
                     ON project.id = allocation.adms_daman_project_id
                 WHERE pd.adms_daman_supplier_id = :supplier_id
                   AND pi.status NOT IN ('OK', 'RN')
+                  /* NF-e cancelada na SEFAZ não entra em acordo */
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM adms_daman_nfes cancelled_nfe
+                      WHERE cancelled_nfe.id = pd.adms_daman_nfe_id
+                        AND cancelled_nfe.status = 'cancelled'
+                  )
                   AND GREATEST(
                         pi.original_amount - COALESCE(payments.principal_paid, 0),
                         0
@@ -261,6 +275,13 @@ class FinancialRenegotiationsRepository extends DbConnection
                 WHERE pi.id IN ({$placeholders})
                   AND pd.adms_daman_supplier_id = ?
                   AND pi.status NOT IN ('OK', 'RN')
+                  /* NF-e cancelada na SEFAZ não entra em acordo */
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM adms_daman_nfes cancelled_nfe
+                      WHERE cancelled_nfe.id = pd.adms_daman_nfe_id
+                        AND cancelled_nfe.status = 'cancelled'
+                  )
                   AND GREATEST(
                         pi.original_amount - COALESCE(payments.principal_paid, 0),
                         0

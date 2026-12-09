@@ -81,26 +81,168 @@ class NfeRepository extends DbConnection
 
 
     /**
-     * Listar NF-e paginadas por situação de conferência.
+     * ============================================================
+     * LISTAGEM COM FILTROS
+     * ============================================================
+     *
+     * Filtros aceitos ($filters):
+     *
+     *   q          número, fornecedor, CNPJ ou chave de acesso
+     *   date_from  emissão a partir de (Y-m-d)
+     *   date_to    emissão até (Y-m-d)
+     *   situation  uma das chaves de SITUATIONS
+     */
+    public const SITUATIONS = [
+        'sem_xml' => 'Sem XML (ciência no prazo)',
+        'ciencia_vencendo' => 'Ciência vence em até 3 dias',
+        'aguardando_xml' => 'Ciência registrada, aguardando XML',
+        'prazo_encerrado' => 'Prazo de ciência encerrado',
+        'nao_lancada' => 'Sem lançamento no financeiro',
+        'lancada' => 'Lançada no financeiro',
+        'cancelada' => 'Cancelada pelo emissor',
+    ];
+
+
+    /**
+     * Prazo de 10 dias da Ciência da Emissão, em SQL
+     * (mesma regra de NfeDistributionService::awarenessDeadline).
+     */
+    private const SQL_AWARENESS_DEADLINE =
+        "DATE_ADD(DATE(nfe.issue_date), INTERVAL 10 DAY)";
+
+    private const SQL_HAS_AWARENESS = "
+        EXISTS (
+            SELECT 1
+            FROM adms_daman_nfe_manifestations AS manifestation
+            WHERE manifestation.adms_daman_nfe_id = nfe.id
+              AND manifestation.event_type = '210210'
+              AND manifestation.status = 'registered'
+        )
+    ";
+
+
+    /**
+     * Condição SQL de cada situação.
+     */
+    private function situationCondition(string $situation): ?string
+    {
+        $deadline = self::SQL_AWARENESS_DEADLINE;
+
+        $hasAwareness = self::SQL_HAS_AWARENESS;
+
+        $withoutXml = "nfe.status = 'authorized' AND nfe.xml_content IS NULL";
+
+        return match ($situation) {
+            'sem_xml' =>
+                "({$withoutXml} AND NOT {$hasAwareness} AND {$deadline} >= CURDATE())",
+            'ciencia_vencendo' =>
+                "({$withoutXml} AND NOT {$hasAwareness} AND {$deadline} BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 3 DAY))",
+            'aguardando_xml' =>
+                "({$withoutXml} AND {$hasAwareness})",
+            'prazo_encerrado' =>
+                "({$withoutXml} AND NOT {$hasAwareness} AND {$deadline} < CURDATE())",
+            'nao_lancada' =>
+                "(nfe.status = 'authorized' AND pd.id IS NULL)",
+            'lancada' =>
+                "(pd.id IS NOT NULL)",
+            'cancelada' =>
+                "(nfe.status = 'cancelled')",
+            default => null,
+        };
+    }
+
+
+    /**
+     * WHERE e parâmetros dos filtros da listagem.
+     *
+     * @return array{0: string[], 1: array}
+     */
+    private function buildListConditions(?int $isChecked, array $filters): array
+    {
+        $conditions = [];
+
+        $params = [];
+
+        if ($isChecked !== null) {
+            $conditions[] = 'nfe.is_checked = :is_checked';
+            $params['is_checked'] = $isChecked;
+        }
+
+
+        /*
+         * Busca única: o texto procura no nome do fornecedor;
+         * os dígitos procuram no número, CNPJ e chave.
+         */
+        $query = trim((string) ($filters['q'] ?? ''));
+
+        if ($query !== '') {
+
+            $searchParts = ['nfe.issuer_name LIKE :q_text'];
+
+            $params['q_text'] = '%' . $query . '%';
+
+            $digits = preg_replace('/\D/', '', $query) ?? '';
+
+            if ($digits !== '') {
+
+                $searchParts[] = 'nfe.nfe_number = :q_number';
+                $searchParts[] = 'nfe.issuer_cnpj LIKE :q_cnpj';
+                $searchParts[] = 'nfe.access_key LIKE :q_key';
+
+                $params['q_number'] = ltrim($digits, '0') !== '' ? ltrim($digits, '0') : '0';
+                $params['q_cnpj'] = '%' . $digits . '%';
+                $params['q_key'] = '%' . $digits . '%';
+            }
+
+            $conditions[] = '(' . implode(' OR ', $searchParts) . ')';
+        }
+
+
+        if (!empty($filters['date_from'])) {
+            $conditions[] = 'nfe.issue_date >= :date_from';
+            $params['date_from'] = $filters['date_from'] . ' 00:00:00';
+        }
+
+        if (!empty($filters['date_to'])) {
+            $conditions[] = 'nfe.issue_date <= :date_to';
+            $params['date_to'] = $filters['date_to'] . ' 23:59:59';
+        }
+
+
+        $situationCondition =
+            $this->situationCondition((string) ($filters['situation'] ?? ''));
+
+        if ($situationCondition !== null) {
+            $conditions[] = $situationCondition;
+        }
+
+        return [$conditions, $params];
+    }
+
+
+    /**
+     * Listar NF-e por situação de conferência, com filtros.
      *
      * @param int $isChecked 0 = pendente | 1 = conferida
-     * @param int $page Página atual
-     * @param int $limitResult Registros por página
-     * @return array
      */
     public function getNfesByCheckedStatus(
         int $isChecked,
         int $page = 1,
-        int $limitResult = 10
+        int $limitResult = 10,
+        array $filters = []
     ): array {
 
         $page = max(1, $page);
+
         $limitResult = max(1, $limitResult);
 
-        $offset =
-            ($page - 1)
-            * $limitResult;
+        $offset = ($page - 1) * $limitResult;
 
+        [$conditions, $params] = $this->buildListConditions($isChecked, $filters);
+
+        $hasAwareness = self::SQL_HAS_AWARENESS;
+
+        $deadline = self::SQL_AWARENESS_DEADLINE;
 
         $sql = "
             SELECT
@@ -116,6 +258,8 @@ class NfeRepository extends DbConnection
                 nfe.status,
                 nfe.cancelled_at,
                 nfe.is_checked,
+                nfe.checked_at,
+                checked_user.name AS checked_by_name,
                 nfe.xml_schema_name,
                 nfe.xml_received_at,
 
@@ -126,21 +270,12 @@ class NfeRepository extends DbConnection
                 END AS has_xml,
 
                 CASE
-                    WHEN EXISTS (
-                        SELECT 1
-
-                        FROM adms_daman_nfe_manifestations AS manifestation
-
-                        WHERE
-                            manifestation.adms_daman_nfe_id = nfe.id
-
-                            AND manifestation.event_type = '210210'
-
-                            AND manifestation.status = 'registered'
-                    )
+                    WHEN {$hasAwareness}
                     THEN 1
                     ELSE 0
                 END AS has_awareness,
+
+                {$deadline} AS awareness_deadline,
 
                 pd.id AS purchase_document_id
 
@@ -149,8 +284,10 @@ class NfeRepository extends DbConnection
             LEFT JOIN adms_daman_purchase_documents AS pd
                 ON pd.adms_daman_nfe_id = nfe.id
 
-            WHERE
-                nfe.is_checked = :is_checked
+            LEFT JOIN adms_daman_users AS checked_user
+                ON checked_user.id = nfe.checked_by
+
+            WHERE " . implode(' AND ', $conditions) . "
 
             ORDER BY
                 nfe.issue_date DESC,
@@ -160,74 +297,92 @@ class NfeRepository extends DbConnection
             OFFSET :offset
         ";
 
+        $stmt = $this->getConnection()->prepare($sql);
 
-        $stmt =
-            $this->getConnection()
-                ->prepare($sql);
+        foreach ($params as $key => $value) {
+            $stmt->bindValue(
+                ':' . $key,
+                $value,
+                is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR
+            );
+        }
 
+        $stmt->bindValue(':limit_result', $limitResult, PDO::PARAM_INT);
 
-        $stmt->bindValue(
-            ':is_checked',
-            $isChecked,
-            PDO::PARAM_INT
-        );
-
-        $stmt->bindValue(
-            ':limit_result',
-            $limitResult,
-            PDO::PARAM_INT
-        );
-
-        $stmt->bindValue(
-            ':offset',
-            $offset,
-            PDO::PARAM_INT
-        );
-
+        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
 
         $stmt->execute();
 
-
-        return $stmt->fetchAll(
-            PDO::FETCH_ASSOC
-        );
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
 
     /**
-     * Contar NF-e por situação de conferência.
+     * Contar NF-e por situação de conferência, com filtros.
      *
      * @param int $isChecked 0 = pendente | 1 = conferida
-     * @return int
      */
     public function countNfesByCheckedStatus(
-        int $isChecked
+        int $isChecked,
+        array $filters = []
     ): int {
 
+        [$conditions, $params] = $this->buildListConditions($isChecked, $filters);
+
         $sql = "
-            SELECT COUNT(id)
-            FROM adms_daman_nfes
-            WHERE is_checked = :is_checked
-        ";
+            SELECT COUNT(DISTINCT nfe.id)
 
+            FROM adms_daman_nfes AS nfe
 
-        $stmt =
-            $this->getConnection()
-                ->prepare($sql);
+            LEFT JOIN adms_daman_purchase_documents AS pd
+                ON pd.adms_daman_nfe_id = nfe.id
 
+            WHERE " . implode(' AND ', $conditions);
 
-        $stmt->bindValue(
-            ':is_checked',
-            $isChecked,
-            PDO::PARAM_INT
-        );
+        $stmt = $this->getConnection()->prepare($sql);
 
+        foreach ($params as $key => $value) {
+            $stmt->bindValue(
+                ':' . $key,
+                $value,
+                is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR
+            );
+        }
 
         $stmt->execute();
 
-
         return (int) $stmt->fetchColumn();
     }
+
+
+    /**
+     * Contadores das situações que pedem ação (topo da tela).
+     * Consideram todas as NF-e, sem os filtros da busca.
+     *
+     * @return array<string, int>
+     */
+    public function getSituationCounters(): array
+    {
+        $parts = [];
+
+        foreach (['sem_xml', 'ciencia_vencendo', 'aguardando_xml', 'nao_lancada', 'cancelada'] as $situation) {
+            $parts[] =
+                'COALESCE(SUM(CASE WHEN ' . $this->situationCondition($situation)
+                . " THEN 1 ELSE 0 END), 0) AS {$situation}";
+        }
+
+        $sql = "
+            SELECT " . implode(",\n", $parts) . "
+            FROM adms_daman_nfes AS nfe
+            LEFT JOIN adms_daman_purchase_documents AS pd
+                ON pd.adms_daman_nfe_id = nfe.id
+        ";
+
+        $row = $this->getConnection()->query($sql)->fetch(PDO::FETCH_ASSOC) ?: [];
+
+        return array_map('intval', $row);
+    }
+
 
     /**
      * Contar a quantidade total de NF-e cadastradas.
@@ -427,26 +582,37 @@ class NfeRepository extends DbConnection
     }
 
     /**
-     * Marcar uma NF-e como conferida.
+     * Marcar uma NF-e como conferida, registrando quem e quando.
+     *
+     * Só altera se ainda não estiver conferida (um segundo clique
+     * não sobrescreve o autor da conferência).
      *
      * @param int $id ID da NF-e
-     * @return bool
+     * @param int $userId Usuário que conferiu
+     * @return bool true se a NF-e passou a conferida
      */
-    public function markAsChecked(int $id): bool
+    public function markAsChecked(int $id, int $userId): bool
     {
         $conn = $this->getConnection();
 
         $sql = "
         UPDATE adms_daman_nfes
-        SET is_checked = 1
+        SET
+            is_checked = 1,
+            checked_by = :checked_by,
+            checked_at = NOW()
         WHERE id = :id
+          AND is_checked = 0
     ";
 
         $stmt = $conn->prepare($sql);
 
-        return $stmt->execute([
-            ':id' => $id
+        $stmt->execute([
+            ':id' => $id,
+            ':checked_by' => $userId,
         ]);
+
+        return $stmt->rowCount() > 0;
     }
 
     /**
@@ -461,7 +627,10 @@ class NfeRepository extends DbConnection
 
         $sql = "
         UPDATE adms_daman_nfes
-        SET is_checked = 0
+        SET
+            is_checked = 0,
+            checked_by = NULL,
+            checked_at = NULL
         WHERE id = :id
     ";
 
@@ -915,5 +1084,130 @@ class NfeRepository extends DbConnection
 
             throw $err;
         }
+    }
+
+
+    /**
+     * ============================================================
+     * NF-e CANCELADAS QUE JÁ TÊM LANÇAMENTO NO FINANCEIRO
+     * ============================================================
+     *
+     * A SEFAZ informa o cancelamento (evento 110111) e a NF-e é
+     * marcada como 'cancelled'. Se ela já foi lançada no contas a
+     * pagar, as parcelas continuariam sendo pagas sem aviso.
+     *
+     * Retorna as que ainda pedem uma decisão: o lançamento existe
+     * e há parcela não quitada / não renegociada, ou já houve
+     * pagamento (precisa ser tratado com o fornecedor).
+     *
+     * @param int|null $purchaseDocumentId Filtrar um lançamento
+     */
+    public function getCancelledWithPurchaseDocument(
+        ?int $purchaseDocumentId = null
+    ): array {
+
+        $sql = "
+            SELECT
+                nfe.id AS nfe_id,
+                nfe.nfe_number,
+                nfe.issuer_name,
+                nfe.issuer_cnpj,
+                nfe.total_value,
+                nfe.cancelled_at,
+
+                pd.id AS purchase_document_id,
+
+                (
+                    SELECT COUNT(*)
+                    FROM adms_daman_purchase_installments AS pi
+                    WHERE pi.adms_daman_purchase_document_id = pd.id
+                      AND pi.status NOT IN ('OK', 'RN')
+                ) AS open_installments,
+
+                (
+                    SELECT COALESCE(SUM(payment.principal_amount), 0)
+                    FROM adms_daman_purchase_installment_payments AS payment
+                    INNER JOIN adms_daman_purchase_installments AS paid_pi
+                        ON paid_pi.id = payment.adms_daman_purchase_installment_id
+                    WHERE paid_pi.adms_daman_purchase_document_id = pd.id
+                      AND payment.status = 'active'
+                ) AS paid_amount
+
+            FROM adms_daman_nfes AS nfe
+
+            INNER JOIN adms_daman_purchase_documents AS pd
+                ON pd.adms_daman_nfe_id = nfe.id
+
+            WHERE
+                nfe.status = 'cancelled'
+                " . ($purchaseDocumentId !== null ? 'AND pd.id = :purchase_document_id' : '') . "
+
+            ORDER BY
+                nfe.cancelled_at DESC,
+                nfe.id DESC
+        ";
+
+        $stmt =
+            $this->getConnection()
+                ->prepare($sql);
+
+        if ($purchaseDocumentId !== null) {
+            $stmt->bindValue(
+                ':purchase_document_id',
+                $purchaseDocumentId,
+                PDO::PARAM_INT
+            );
+        }
+
+        $stmt->execute();
+
+        /*
+         * Fica na lista enquanto houver parcela em aberto ou
+         * dinheiro pago a tratar.
+         */
+        return array_values(
+            array_filter(
+                $stmt->fetchAll(PDO::FETCH_ASSOC),
+                static fn(array $row): bool =>
+                    (int) $row['open_installments'] > 0
+                    || (float) $row['paid_amount'] > 0
+            )
+        );
+    }
+
+
+    /**
+     * NF-e vinculada a uma parcela do contas a pagar (se houver).
+     *
+     * Usado para bloquear baixa de parcela de NF-e cancelada.
+     */
+    public function getNfeByInstallmentId(
+        int $installmentId
+    ): ?array {
+
+        $stmt =
+            $this->getConnection()
+                ->prepare("
+                    SELECT
+                        nfe.id,
+                        nfe.nfe_number,
+                        nfe.status,
+                        nfe.cancelled_at
+                    FROM adms_daman_purchase_installments AS pi
+                    INNER JOIN adms_daman_purchase_documents AS pd
+                        ON pd.id = pi.adms_daman_purchase_document_id
+                    INNER JOIN adms_daman_nfes AS nfe
+                        ON nfe.id = pd.adms_daman_nfe_id
+                    WHERE pi.id = :installment_id
+                    LIMIT 1
+                ");
+
+        $stmt->execute([
+            ':installment_id' => $installmentId,
+        ]);
+
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $row ?: null;
     }
 }

@@ -499,3 +499,78 @@ if (modalMovement) {
         }
     );
 }
+
+
+/*
+ * ============================================================
+ * CONFIRMAÇÃO PADRÃO (SweetAlert2) POR ATRIBUTOS
+ * ============================================================
+ *
+ * Qualquer <form> com data-confirm-title pede confirmação
+ * antes de enviar, sem precisar de uma função por formulário:
+ *
+ *   <form method="POST" action="..."
+ *         data-confirm-title="Registrar Ciência da Emissão?"
+ *         data-confirm-text="Explicação da ação."
+ *         data-confirm-button="Sim, registrar"
+ *         data-confirm-icon="question"      (opcional, padrão warning)
+ *         data-confirm-color="#0d6efd"      (opcional)
+ *         data-confirm-loading="1">         (opcional: mostra o carregando)
+ *
+ * Se o SweetAlert2 não carregar (CDN fora do ar), cai no
+ * confirm() do navegador para a ação nunca ser feita sem
+ * confirmação.
+ */
+document.addEventListener('submit', function (event) {
+
+    const form = event.target;
+
+    if (!(form instanceof HTMLFormElement) || !form.dataset.confirmTitle) {
+        return;
+    }
+
+    event.preventDefault();
+
+    const sendForm = function () {
+
+        if (form.dataset.confirmLoading === '1' && typeof showLoading === 'function') {
+            showLoading();
+        }
+
+        // form.submit() não dispara o evento submit de novo.
+        form.submit();
+    };
+
+    if (typeof Swal === 'undefined') {
+
+        if (window.confirm(form.dataset.confirmTitle + '\n\n' + (form.dataset.confirmText || ''))) {
+            sendForm();
+        }
+
+        return;
+    }
+
+    /*
+     * Acompanha o tema do sistema (dark_theme.js marca o <html>
+     * com a classe dark-theme).
+     */
+    const isDarkTheme = document.documentElement.classList.contains('dark-theme');
+
+    Swal.fire({
+        theme: isDarkTheme ? 'dark' : 'light',
+        title: form.dataset.confirmTitle,
+        text: form.dataset.confirmText || '',
+        icon: form.dataset.confirmIcon || 'warning',
+        showCancelButton: true,
+        cancelButtonColor: '#6c757d',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: form.dataset.confirmColor || '#0d6efd',
+        confirmButtonText: form.dataset.confirmButton || 'Confirmar',
+        reverseButtons: true,
+        focusCancel: true
+    }).then(function (result) {
+        if (result.isConfirmed) {
+            sendForm();
+        }
+    });
+});

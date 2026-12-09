@@ -263,6 +263,9 @@ $statusMeta = [
      */
     include './app/admsDaman/Views/partials/alerts.php';
 
+    // NF-e canceladas na SEFAZ que ainda estão no contas a pagar
+    include './app/admsDaman/Views/partials/cancelledNfeAlert.php';
+
     ?>
 
 
