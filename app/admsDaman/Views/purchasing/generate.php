@@ -161,12 +161,12 @@ use App\admsDaman\Helpers\CSRFHelper;
                 <div class="col-lg-2 col-md-12 col-sm-12">
                     <label for="delivery_value" class="form-label">Frete</label>
                     <input type="text" class="form-control desabled" id="delivery_value" name="delivery_value"
-                        value="<?= $this->data['form']['delivery_value'] ?? '';  ?>" placeholder="R$ 0.00">
+                        value="<?= $this->data['form']['delivery_value'] ?? '';  ?>" placeholder="0,00">
                 </div>
                 <div class="col-lg-4 col-md-12 col-sm-12">
                     <label for="discount_value" class="form-label">Desconto</label>
                     <input type="text" class="form-control desabled" id="discount_value" name="discount_value"
-                        value="<?= $this->data['form']['discount_value'] ?? '';  ?>" placeholder="R$ 0.00 ou %">
+                        value="<?= $this->data['form']['discount_value'] ?? '';  ?>" placeholder="0,00 ou %">
                 </div>
                 <div class="form-check">
                     <input class="form-check-input" type="radio" name="discount_type" id="discount_type1" value="fixed">

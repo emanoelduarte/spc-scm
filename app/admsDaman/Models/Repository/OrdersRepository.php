@@ -3,6 +3,7 @@
 namespace App\admsDaman\Models\Repository;
 
 use App\admsDaman\Helpers\GenerateLog;
+use App\admsDaman\Helpers\NormalizeDecimal;
 use App\admsDaman\Models\Services\DbConnection;
 use DateTime;
 use Exception;
@@ -373,149 +374,140 @@ class OrdersRepository extends DbConnection
         return $itemsData;
     }
 
-    /** Método para criar pedido 
-     * 
+    /**
+     * Criar pedido com seus itens.
+     *
+     * Pedido e itens são gravados numa única transação: se qualquer
+     * item falhar, nada é gravado (antes ficava um pedido pela metade
+     * e o usuário recebia "cadastrado com sucesso").
+     *
+     * @return int|false ID do pedido criado ou false em caso de erro
      */
     public function createOrder(array $data): bool|int
     {
-        // Usar try e catch para gerenciar exceção/erro
-        try { // Permanece no try se não houver nenhum erro
-
-
-            if ($data['adms_daman_acquisition_types_id']) {
-                // QUERY cadastrar pedido Compra
-                $sql = 'INSERT INTO adms_daman_orders 
-                    (adms_daman_acquisition_types_id, adms_daman_category_id, adms_daman_user_id, adms_daman_project_id, service, expected_receipt_date, observation, adms_daman_acquisition_status_id, created_at';
-
-                // Incluir campo de periodo de locação caso seja do tipo locação
-                if ($data['adms_daman_acquisition_types_id'] == 2) {
-                    $sql .= ', rental_period';
-                }
-
-                $sql .= ') VALUES (:adms_daman_acquisition_types_id, :adms_daman_category_id, :adms_daman_user_id, :adms_daman_project_id, :service, :expected_receipt_date, 
-                    :observation, :adms_daman_acquisition_status_id, :created_at';
-
-                // Incluir campo de periodo de locação caso seja do tipo locação
-                if ($data['adms_daman_acquisition_types_id'] == 2) {
-                    $sql .= ', :rental_period';
-                }
-                $sql .= ')';
-
-                // Preparar a QUERY
-                $stmt = $this->getConnection()->prepare($sql);
-
-                // Transforma a data d/m/Y para Y/m/d, formato aceito no MySql
-                $FormatedDate = DateTime::createFromFormat('d/m/Y', $data['expected_receipt_date'])->format('Y-m-d');
-
-                // Substituir os links da QUERY pelo valor
-                $stmt->bindValue(':adms_daman_acquisition_types_id', $data['adms_daman_acquisition_types_id'], PDO::PARAM_INT);
-                $stmt->bindValue(':adms_daman_category_id', $data['adms_daman_category_id'], PDO::PARAM_INT);
-                $stmt->bindValue(':adms_daman_user_id', $data['adms_daman_user_id'], PDO::PARAM_INT);
-                $stmt->bindValue(':adms_daman_project_id', $data['adms_daman_project_id'], PDO::PARAM_INT);
-                $stmt->bindValue(':service', $data['service'], PDO::PARAM_STR);
-                $stmt->bindValue(':expected_receipt_date', $FormatedDate);
-                $stmt->bindValue(':observation', $data['observation'], PDO::PARAM_STR);
-                $stmt->bindValue(':adms_daman_acquisition_status_id', 1, PDO::PARAM_INT);
-                $stmt->bindValue(':created_at', date("Y-m-d H:i:s"));
-
-                // Substituir link campo de periodo de locação caso seja do tipo locação
-                if ($data['adms_daman_acquisition_types_id'] == 2) {
-                    $stmt->bindValue(':rental_period', (int) $data['rental_period'], PDO::PARAM_INT);
-                }
-            }
-
-            // Executar a QUERY
-            $result = $stmt->execute();
-
-            if ($result) {
-                // 2. PEGA O ID AQUI (imediatamente após o insert do pedido)
-                $orderId = $this->getConnection()->lastInsertId();
-
-                // Chama o método para cadastar os itens
-                $this->createItems($data, $orderId);
-            }
-
-            // retorna o ultimo id inserido de pedido
-            return $orderId;
-        } catch (Exception $e) { // Acessa o catch quando houver erro no try
-
-            // Chamar o método para salvar o log
-            GenerateLog::generateLog("error", "Pedido não cadastrado.", ['name' => $_SESSION['user_name'], 'error' => $e->getMessage()]);
-
-            return false;
-        }
-    }
-
-    /**
-     * Método eclusivo para criação de itens.
-     */
-    private function createItems(array $data, int $orderId): array|bool
-    {
-        $newItemsMap = [];
-        // Usar try e catch para gerenciar exceção/erro
-        try { // Permanece no try se não houver nenhum erro
-
-            $items = $data['items'] ?? [];
-
-            foreach ($items as $item) {
-                if (empty($item['item_id'])) { // Se não vier Id ele cadastra um novo item
-                    $description = $item['description'] ?? null;
-                    $quantity    = $item['quantity'] ?? null;
-                    $adms_daman_measurement_units_id        = $item['adms_daman_measurement_units_id'] ?? null;
-
-                    // salvar no banco
-
-                    // QUERY cadastrar pedido
-                    $sql = 'INSERT INTO adms_daman_order_items 
-                    (adms_daman_order_id, description, adms_daman_measurement_units_id, quantity, adms_daman_acquisition_status_id, created_at) 
-                    VALUES (:adms_daman_order_id, :description, :adms_daman_measurement_units_id, :quantity, :adms_daman_acquisition_status_id, :created_at)';
-
-                    // Preparar a QUERY
-                    $stmt = $this->getConnection()->prepare($sql);
-
-                    $descriptionUpper = mb_convert_case($description, MB_CASE_TITLE, 'UTF-8');
-
-                    // Substituir os links da QUERY pelo valor
-                    $stmt->bindValue(':adms_daman_order_id', $orderId, PDO::PARAM_INT);
-                    $stmt->bindValue(':description', $descriptionUpper, PDO::PARAM_STR);
-                    $stmt->bindValue(':adms_daman_measurement_units_id', $adms_daman_measurement_units_id, PDO::PARAM_INT);
-                    $stmt->bindValue(':quantity', $quantity);
-                    $stmt->bindValue(':adms_daman_acquisition_status_id', 1, PDO::PARAM_INT);
-                    $stmt->bindValue(':created_at', date("Y-m-d H:i:s"));
-
-                    $stmt->execute();
-
-                    // pegar temp_id
-                    $tempId = $item['temp_id'] ?? null;
-
-                    // pegar ID real
-                    $newId = $this->getConnection()->lastInsertId();
-
-                    // mapear
-                    if ($tempId) {
-                        $newItemsMap[$tempId] = $newId;
-                    }
-                }
-            }
-            return $newItemsMap;
-        } catch (Exception $e) { // Acessa o catch quando houver erro no try
-
-            // Chamar o método para salvar o log
-            GenerateLog::generateLog("error", "Itens não cadastrados.", ['name' => $_SESSION['user_name'], 'error' => $e->getMessage()]);
-
-            return false;
-        }
-    }
-
-    /**
-     * Metodo para atualizar o pedido
-     */
-    public function updateOrder(array $data): array|bool
-    {
+        $connection = $this->getConnection();
 
         try {
 
-            // QUERY para atualizar PEDIDO
+            // Data já validada no formato d/m/Y; checagem extra para nunca gravar data inválida
+            $expectedDate = DateTime::createFromFormat('!d/m/Y', (string) ($data['expected_receipt_date'] ?? ''));
+
+            if (!$expectedDate) {
+                throw new Exception('Previsão de recebimento inválida.');
+            }
+
+            $isRental = (int) $data['adms_daman_acquisition_types_id'] === 2;
+
+            $sql = 'INSERT INTO adms_daman_orders 
+                (adms_daman_acquisition_types_id, adms_daman_category_id, adms_daman_user_id, adms_daman_project_id, service, expected_receipt_date, observation, adms_daman_acquisition_status_id, created_at'
+                . ($isRental ? ', rental_period' : '')
+                . ') VALUES (:adms_daman_acquisition_types_id, :adms_daman_category_id, :adms_daman_user_id, :adms_daman_project_id, :service, :expected_receipt_date, 
+                :observation, :adms_daman_acquisition_status_id, :created_at'
+                . ($isRental ? ', :rental_period' : '')
+                . ')';
+
+            $connection->beginTransaction();
+
+            $stmt = $connection->prepare($sql);
+
+            $stmt->bindValue(':adms_daman_acquisition_types_id', $data['adms_daman_acquisition_types_id'], PDO::PARAM_INT);
+            $stmt->bindValue(':adms_daman_category_id', $data['adms_daman_category_id'], PDO::PARAM_INT);
+            $stmt->bindValue(':adms_daman_user_id', $data['adms_daman_user_id'], PDO::PARAM_INT);
+            $stmt->bindValue(':adms_daman_project_id', $data['adms_daman_project_id'], PDO::PARAM_INT);
+            $stmt->bindValue(':service', $data['service'], PDO::PARAM_STR);
+            $stmt->bindValue(':expected_receipt_date', $expectedDate->format('Y-m-d'));
+            $stmt->bindValue(':observation', $data['observation'], PDO::PARAM_STR);
+            $stmt->bindValue(':adms_daman_acquisition_status_id', 1, PDO::PARAM_INT);
+            $stmt->bindValue(':created_at', date("Y-m-d H:i:s"));
+
+            if ($isRental) {
+                $stmt->bindValue(':rental_period', (int) $data['rental_period'], PDO::PARAM_INT);
+            }
+
+            $stmt->execute();
+
+            $orderId = (int) $connection->lastInsertId();
+
+            // Lança exceção se algum item falhar (desfaz tudo no catch)
+            $this->createItems($data, $orderId);
+
+            $connection->commit();
+
+            return $orderId;
+        } catch (\Throwable $e) {
+
+            if ($connection->inTransaction()) {
+                $connection->rollBack();
+            }
+
+            GenerateLog::generateLog("error", "Pedido não cadastrado.", ['name' => $_SESSION['user_name'] ?? '', 'error' => $e->getMessage()]);
+
+            return false;
+        }
+    }
+
+    /**
+     * Gravar os itens novos (sem item_id) de um pedido.
+     *
+     * Não captura erros: quem chama (createOrder / updateOrder) está
+     * dentro de uma transação e desfaz tudo se algo falhar.
+     *
+     * A descrição é gravada toda em MAIÚSCULAS, sem espaços nas pontas:
+     * padroniza a lista e preserva siglas e bitolas ("CP-II", "PVC 3/4").
+     *
+     * @return array Mapa temp_id => id real dos itens criados
+     */
+    private function createItems(array $data, int $orderId): array
+    {
+        $newItemsMap = [];
+
+        $sql = 'INSERT INTO adms_daman_order_items 
+            (adms_daman_order_id, description, adms_daman_measurement_units_id, quantity, adms_daman_acquisition_status_id, created_at) 
+            VALUES (:adms_daman_order_id, :description, :adms_daman_measurement_units_id, :quantity, :adms_daman_acquisition_status_id, :created_at)';
+
+        foreach ($data['items'] ?? [] as $item) {
+
+            // Item com ID já existe; é atualizado em updateItems()
+            if (!empty($item['item_id'])) {
+                continue;
+            }
+
+            $stmt = $this->getConnection()->prepare($sql);
+
+            $stmt->bindValue(':adms_daman_order_id', $orderId, PDO::PARAM_INT);
+            $stmt->bindValue(':description', mb_convert_case(trim((string) ($item['description'] ?? '')), MB_CASE_UPPER, 'UTF-8'), PDO::PARAM_STR);
+            $stmt->bindValue(':adms_daman_measurement_units_id', $item['adms_daman_measurement_units_id'] ?? null, PDO::PARAM_INT);
+            $stmt->bindValue(':quantity', NormalizeDecimal::normalizeDecimal($item['quantity'] ?? null));
+            $stmt->bindValue(':adms_daman_acquisition_status_id', 1, PDO::PARAM_INT);
+            $stmt->bindValue(':created_at', date("Y-m-d H:i:s"));
+
+            $stmt->execute();
+
+            $tempId = $item['temp_id'] ?? null;
+
+            if ($tempId) {
+                $newItemsMap[$tempId] = (int) $this->getConnection()->lastInsertId();
+            }
+        }
+
+        return $newItemsMap;
+    }
+
+    /**
+     * Atualizar o pedido e seus itens.
+     *
+     * Tudo numa única transação: ou grava pedido + itens, ou nada.
+     *
+     * @return array|false ['success' => true, 'newItemsMap' => [...]] ou false em caso de erro
+     */
+    public function updateOrder(array $data): array|bool
+    {
+        $connection = $this->getConnection();
+
+        try {
+
+            $isRental = (int) $data['adms_daman_acquisition_types_id'] === 2;
+
             $sql = 'UPDATE adms_daman_orders SET
                 status_date = CASE
                     WHEN adms_daman_acquisition_status_id <> :current_status_id
@@ -527,23 +519,22 @@ class OrdersRepository extends DbConnection
                 adms_daman_category_id = :adms_daman_category_id,
                 service = :service,
                 observation = :observation,
-                updated_at = :updated_at';
+                updated_at = :updated_at,
+                adms_daman_acquisition_types_id = :adms_daman_acquisition_types_id';
 
-            // Incluir campo de periodo de locação e id do fornecedor caso seja do tipo locação
-            if ($data['adms_daman_acquisition_types_id'] == 2) {
-                $sql .= ', adms_daman_supplier_id = :adms_daman_supplier_id, rental_period = :rental_period, rental_contract = :rental_contract, adms_daman_acquisition_types_id = :adms_daman_acquisition_types_id';
-            } else {
-                $sql .= ', adms_daman_acquisition_types_id = :adms_daman_acquisition_types_id';
+            // Locação: período, contrato e fornecedor
+            if ($isRental) {
+                $sql .= ', adms_daman_supplier_id = :adms_daman_supplier_id, rental_period = :rental_period, rental_contract = :rental_contract';
             }
 
             $sql .= ' WHERE id = :id';
 
             $now = date("Y-m-d H:i:s");
 
-            // Preparar a QUERY
-            $stmt = $this->getConnection()->prepare($sql);
+            $connection->beginTransaction();
 
-            // Substituir os links da QUERY pelo valor
+            $stmt = $connection->prepare($sql);
+
             $stmt->bindValue(':current_status_id', (int) $data['adms_daman_acquisition_status_id'], PDO::PARAM_INT);
             $stmt->bindValue(':status_date', $now);
             $stmt->bindValue(':adms_daman_acquisition_status_id', $data['adms_daman_acquisition_status_id'], PDO::PARAM_INT);
@@ -552,106 +543,111 @@ class OrdersRepository extends DbConnection
             $stmt->bindValue(':service', $data['service'], PDO::PARAM_STR);
             $stmt->bindValue(':observation', $data['observation'], PDO::PARAM_STR);
             $stmt->bindValue(':updated_at', $now);
+            $stmt->bindValue(':adms_daman_acquisition_types_id', $data['adms_daman_acquisition_types_id'], PDO::PARAM_INT);
             $stmt->bindValue(':id', $data['id'], PDO::PARAM_INT);
 
-            // Substituir link campo de periodo de locação e id do fornecedor caso seja do tipo locação
-            if ($data['adms_daman_acquisition_types_id'] == 2) {
+            if ($isRental) {
                 $stmt->bindValue(':adms_daman_supplier_id', $data['adms_daman_supplier_id'], PDO::PARAM_INT);
                 $stmt->bindValue(':rental_period', $data['rental_period'], PDO::PARAM_INT);
                 $stmt->bindValue(':rental_contract', $data['rental_contract']);
-                $stmt->bindValue(':adms_daman_acquisition_types_id', $data['adms_daman_acquisition_types_id'], PDO::PARAM_INT);
-            } else {
-                $stmt->bindValue(':adms_daman_acquisition_types_id', $data['adms_daman_acquisition_types_id'], PDO::PARAM_INT);
             }
 
-            // Executar a QUERY
             $stmt->execute();
 
             $newItemsMap = $this->updateItems($data);
+
+            $connection->commit();
 
             return [
                 'success' => true,
                 'newItemsMap' => $newItemsMap
             ];
+        } catch (\Throwable $e) {
 
-            // Chamar o método para salvar o log
-            GenerateLog::generateLog("error", "Pedido não editado.", ['id' => $data['id']]);
-        } catch (Exception $e) {
-            // Chamar o método para salvar o log
-            GenerateLog::generateLog("error", "Pedido não editado.", ['name' => $_SESSION['user_name'], 'error' => $e->getMessage()]);
+            if ($connection->inTransaction()) {
+                $connection->rollBack();
+            }
 
-            return [
-                'fail' => false
-            ];
+            GenerateLog::generateLog("error", "Pedido não editado.", ['id' => $data['id'] ?? null, 'name' => $_SESSION['user_name'] ?? '', 'error' => $e->getMessage()]);
+
+            // Antes devolvia ['fail' => false]: um array não vazio é "verdadeiro"
+            // no if do controller, e o erro aparecia como "editado com sucesso".
+            return false;
         }
     }
 
     /**
-     * Função específica para edição de Itens
-     * 
-     * Esta função recebe um array de dados que usa para identificar qual o tipo de ordem, para editar os campos específicos de cada ordem, ou seja se for do tipo locação vai editar na tabela itens o que é usado para locação.
-     * @return bool
+     * Atualizar os itens existentes e criar os novos de um pedido.
+     *
+     * Só atualiza itens que pertencem a ESTE pedido: um item_id de outro
+     * pedido (por exemplo, alterado no HTML pelo inspetor do navegador)
+     * cancela a edição inteira.
+     *
+     * Não captura erros: roda dentro da transação de updateOrder().
+     *
+     * @return array Mapa temp_id => id real dos itens criados
      */
-    public function updateItems(array $data): array|bool
+    private function updateItems(array $data): array
     {
-        try {
+        $orderId = (int) $data['id'];
+        $typeId = (int) $data['adms_daman_acquisition_types_id'];
 
-            $items = $data['items'] ?? [];
+        // IDs dos itens que realmente pertencem a este pedido
+        $stmtIds = $this->getConnection()->prepare(
+            'SELECT id FROM adms_daman_order_items WHERE adms_daman_order_id = :order_id'
+        );
+        $stmtIds->bindValue(':order_id', $orderId, PDO::PARAM_INT);
+        $stmtIds->execute();
 
-            foreach ($items as $item) {
+        $orderItemIds = array_map('intval', $stmtIds->fetchAll(PDO::FETCH_COLUMN));
 
-                // Se tem ID significa que precisa fazer o update UPDATE
-                if (!empty($item['item_id'])) {
+        $sql = 'UPDATE adms_daman_order_items SET description = :description, quantity = :quantity, adms_daman_measurement_units_id = :adms_daman_measurement_units_id, unit_price = :unit_price, adms_daman_acquisition_status_id = :adms_daman_acquisition_status_id, updated_at = :updated_at';
 
-                    // QUERY para atualizar pedido
-                    $sql = 'UPDATE adms_daman_order_items SET description = :description, quantity = :quantity, adms_daman_measurement_units_id = :adms_daman_measurement_units_id, unit_price = :unit_price, adms_daman_acquisition_status_id = :adms_daman_acquisition_status_id, updated_at = :updated_at';
+        if ($typeId === 1) {
+            $sql .= ', purchased_quantity = :purchased_quantity';
+        } elseif ($typeId === 2) {
+            $sql .= ', rented_quantity = :rented_quantity, returned_quantity = :returned_quantity, rental_start_date = :rental_start_date';
+        }
 
-                    // Incluir campo de periodo de locação caso seja do tipo Compra ou locação
-                    if ($data['adms_daman_acquisition_types_id'] == 1) {
-                        $sql .= ', purchased_quantity = :purchased_quantity';
-                    } elseif ($data['adms_daman_acquisition_types_id'] == 2) {
-                        $sql .= ', rented_quantity = :rented_quantity, returned_quantity = :returned_quantity, rental_start_date = :rental_start_date';
-                    }
+        // Trava extra no próprio SQL: o item tem que ser deste pedido
+        $sql .= ' WHERE id = :item_id AND adms_daman_order_id = :order_id';
 
-                    $sql .= ' WHERE id = :item_id';
+        foreach ($data['items'] ?? [] as $item) {
 
-                    // Preparar a QUERY
-                    $stmt = $this->getConnection()->prepare($sql);
-
-                    $descriptionUpper = mb_convert_case($item['description'], MB_CASE_TITLE, 'UTF-8');
-
-                    // Substituir os links da QUERY pelo valor
-                    $stmt->bindValue(':description', $descriptionUpper, PDO::PARAM_STR);
-                    $stmt->bindValue(':adms_daman_measurement_units_id', $item['adms_daman_measurement_units_id'], PDO::PARAM_INT);
-                    $stmt->bindValue(':quantity', (float)$item['quantity']);
-                    $stmt->bindValue(':unit_price', (float)$item['unit_price']);
-                    $stmt->bindValue(':adms_daman_acquisition_status_id', $item['adms_daman_acquisition_status_id'], PDO::PARAM_INT);
-                    $stmt->bindValue(':updated_at', date("Y-m-d H:i:s"));
-                    $stmt->bindValue(':item_id', $item['item_id'], PDO::PARAM_INT);
-
-                    // Substituir link campo de periodo de locação caso seja do tipo Compra ou Locação
-                    if ($data['adms_daman_acquisition_types_id'] == 1) {
-                        $purchased_quantity = ($item['purchased_quantity'] ?? NULL);
-                        $stmt->bindValue(':purchased_quantity', (float) $purchased_quantity);
-                    } elseif ($data['adms_daman_acquisition_types_id'] == 2) {
-                        $stmt->bindValue(':rented_quantity', (float) $item['rented_quantity']);
-                        $stmt->bindValue(':returned_quantity', (float) $item['returned_quantity']);
-                        $stmt->bindValue(':rental_start_date', $item['rental_start_date'] ?? NULL);
-                    }
-
-                    // Executar a QUERY
-                    $stmt->execute();
-                }
+            // Sem ID: item novo, gravado em createItems()
+            if (empty($item['item_id'])) {
+                continue;
             }
 
-            $newItemsMap = $this->createItems($data, $data['id']);
-            return $newItemsMap;
-        } catch (Exception $e) {
-            // Chamar o método para salvar o log
-            GenerateLog::generateLog("error", "Itens não editados.", ['id_status' => (int) $data['adms_daman_acquisition_status_id'], 'error' => $e->getMessage()]);
+            $itemId = (int) $item['item_id'];
 
-            return false;
+            if (!in_array($itemId, $orderItemIds, true)) {
+                throw new Exception("Item {$itemId} não pertence ao pedido {$orderId}.");
+            }
+
+            $stmt = $this->getConnection()->prepare($sql);
+
+            $stmt->bindValue(':description', mb_convert_case(trim((string) ($item['description'] ?? '')), MB_CASE_UPPER, 'UTF-8'), PDO::PARAM_STR);
+            $stmt->bindValue(':adms_daman_measurement_units_id', $item['adms_daman_measurement_units_id'], PDO::PARAM_INT);
+            $stmt->bindValue(':quantity', NormalizeDecimal::normalizeDecimal($item['quantity'] ?? null));
+            $stmt->bindValue(':unit_price', NormalizeDecimal::normalizeDecimal($item['unit_price'] ?? null));
+            $stmt->bindValue(':adms_daman_acquisition_status_id', $item['adms_daman_acquisition_status_id'], PDO::PARAM_INT);
+            $stmt->bindValue(':updated_at', date("Y-m-d H:i:s"));
+            $stmt->bindValue(':item_id', $itemId, PDO::PARAM_INT);
+            $stmt->bindValue(':order_id', $orderId, PDO::PARAM_INT);
+
+            if ($typeId === 1) {
+                $stmt->bindValue(':purchased_quantity', NormalizeDecimal::normalizeDecimal($item['purchased_quantity'] ?? null));
+            } elseif ($typeId === 2) {
+                $stmt->bindValue(':rented_quantity', NormalizeDecimal::normalizeDecimal($item['rented_quantity'] ?? null));
+                $stmt->bindValue(':returned_quantity', NormalizeDecimal::normalizeDecimal($item['returned_quantity'] ?? null));
+                $stmt->bindValue(':rental_start_date', $item['rental_start_date'] ?? null);
+            }
+
+            $stmt->execute();
         }
+
+        return $this->createItems($data, $orderId);
     }
 
     /**

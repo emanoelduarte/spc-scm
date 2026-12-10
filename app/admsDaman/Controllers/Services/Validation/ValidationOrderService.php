@@ -90,6 +90,20 @@ class ValidationOrderService
             }
         }
 
+        // Formato da data (só no cadastro: na edição este campo não é gravado).
+        // Antes uma data fora do formato derrubava a página com tela branca.
+        $isCreate = empty($data['id']);
+        $date = trim((string) ($data['expected_receipt_date'] ?? ''));
+
+        if ($isCreate && $date !== '' && empty($errors['expected_receipt_date'])) {
+
+            $parsed = \DateTime::createFromFormat('!d/m/Y', $date);
+
+            if (!$parsed || $parsed->format('d/m/Y') !== $date) {
+                $errors['expected_receipt_date'] = 'Previsão de recebimento inválida. Use o formato dd/mm/aaaa.';
+            }
+        }
+
         return $errors;
     }
 }

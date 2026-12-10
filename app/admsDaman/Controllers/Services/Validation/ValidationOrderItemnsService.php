@@ -2,6 +2,7 @@
 
 namespace App\admsDaman\Controllers\Services\Validation;
 
+use App\admsDaman\Helpers\NormalizeDecimal;
 use Rakit\Validation\Validator;
 
 /**
@@ -61,6 +62,12 @@ class ValidationOrderItemnsService
 
         $errors = [];
 
+        // Pedido precisa de pelo menos um item. Sem esta regra, removendo
+        // todas as linhas no formulário o pedido era salvo vazio.
+        if (empty($data['items']) || !is_array($data['items'])) {
+            return ['Adicione pelo menos um item ao pedido.'];
+        }
+
         if (!empty($data['items'])) {
 
             foreach ($data['items'] as $index => $item) {
@@ -76,6 +83,26 @@ class ValidationOrderItemnsService
                         // Ex: items.0.quantity
                         $errors["items.$index.$key"] = $message;
                     }
+                }
+            }
+        }
+
+        // Campos numéricos: aceitam "1,5", "1.250,00", "1.5"... mas não texto.
+        // Sem esta checagem, um valor inválido viraria 0 sem aviso.
+        $decimalFields = [
+            'quantity' => 'quantidade',
+            'purchased_quantity' => 'quantidade comprada',
+            'unit_price' => 'preço',
+            'rented_quantity' => 'quantidade locada',
+            'returned_quantity' => 'quantidade devolvida',
+        ];
+
+        foreach ($data['items'] ?? [] as $index => $item) {
+            foreach ($decimalFields as $field => $label) {
+                $value = trim((string) ($item[$field] ?? ''));
+
+                if ($value !== '' && !NormalizeDecimal::isValid($value)) {
+                    $errors["items.$index.$field"] = "O campo $label deve ser um número, como 1,5 ou 1.250,00.";
                 }
             }
         }

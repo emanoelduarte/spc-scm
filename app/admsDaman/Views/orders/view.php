@@ -66,7 +66,7 @@ $csrf_token_add_comment = CSRFHelper::generateCSRFToken('csrf_token_add_comment'
             $highlightClass = "highlight-analysis";
     }
     ?>
-    <div class="<?= $highlightClass ?> card mb-4 shadow">
+    <div class="<?= htmlspecialchars((string) ($highlightClass ?? ''), ENT_QUOTES, 'UTF-8') ?> card mb-4 shadow">
         <div class="card-header d-flex flex-column flex-sm-row gap-2">
             <span>Visualizar</span>
             <span class="ms-sm-auto d-sm-flex flex-row">
@@ -111,9 +111,9 @@ $csrf_token_add_comment = CSRFHelper::generateCSRFToken('csrf_token_add_comment'
                 <?php  // Formulário para envio dos dados para deletar Pedido 
                     ?>
                 <form id="formDelete<?= ($this->data['order']['id'] ?? ''); ?>"
-                    action="<?= $_ENV['URL_ADM']; ?>delete-order" method="POST">
+                    action="<?= $_ENV['URL_ADM'] ?>delete-order" method="POST">
 
-                    <input type="hidden" name="csrf_token" value="<?= $csrf_token; ?>">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars((string) ($csrf_token ?? ''), ENT_QUOTES, 'UTF-8') ?>">
 
                     <input type="hidden" name="id" id="id" value="<?= ($this->data['order']['id'] ?? ''); ?>">
 
@@ -143,25 +143,25 @@ $csrf_token_add_comment = CSRFHelper::generateCSRFToken('csrf_token_add_comment'
             ?>
             <div class="row">
                 <div class="col-md-6">
-                    <p><strong>Pedido:</strong> <?= $id ?></p>
-                    <p><strong>Data:</strong> <?= $created ?></p>
-                    <p><strong>Data da Modificação:</strong> <?= $edited ?></p>
-                    <p><strong>Status:</strong> <?= $order_status ?></p>
-                    <p><strong>Categoria:</strong> <?= $category_name ?></p>
-                    <p><strong>Obra:</strong> <?= $adms_daman_project_id . " | " . $project_name ?></p>
-                    <p><strong>Endereço da Obra:</strong> <?= $project_adrress ?></p>
+                    <p><strong>Pedido:</strong> <?= htmlspecialchars((string) ($id ?? ''), ENT_QUOTES, 'UTF-8') ?></p>
+                    <p><strong>Data:</strong> <?= htmlspecialchars((string) ($created ?? ''), ENT_QUOTES, 'UTF-8') ?></p>
+                    <p><strong>Data da Modificação:</strong> <?= htmlspecialchars((string) ($edited ?? ''), ENT_QUOTES, 'UTF-8') ?></p>
+                    <p><strong>Status:</strong> <?= htmlspecialchars((string) ($order_status ?? ''), ENT_QUOTES, 'UTF-8') ?></p>
+                    <p><strong>Categoria:</strong> <?= htmlspecialchars((string) ($category_name ?? ''), ENT_QUOTES, 'UTF-8') ?></p>
+                    <p><strong>Obra:</strong> <?= htmlspecialchars($adms_daman_project_id . " | " . $project_name, ENT_QUOTES, 'UTF-8') ?></p>
+                    <p><strong>Endereço da Obra:</strong> <?= htmlspecialchars((string) ($project_adrress ?? ''), ENT_QUOTES, 'UTF-8') ?></p>
                 </div>
 
                 <div class="col-md-6">
-                    <p><strong>Tipo:</strong> <?= $order_name_type ?></p>
-                    <p><strong>Prev. Recebimento:</strong> <?= $expected_receipt_date ?></p>
-                    <p><strong>Solicitante:</strong> <?= $usr_name ?></p>
+                    <p><strong>Tipo:</strong> <?= htmlspecialchars((string) ($order_name_type ?? ''), ENT_QUOTES, 'UTF-8') ?></p>
+                    <p><strong>Prev. Recebimento:</strong> <?= htmlspecialchars((string) ($expected_receipt_date ?? ''), ENT_QUOTES, 'UTF-8') ?></p>
+                    <p><strong>Solicitante:</strong> <?= htmlspecialchars((string) ($usr_name ?? ''), ENT_QUOTES, 'UTF-8') ?></p>
 
                     <?php if ($order_name_type == 'LOCAÇÃO'): ?>
 
-                    <p><strong>Locador:</strong> <?= $supplier_name ?></p>
-                    <p><strong>Contrato:</strong> <?= $rental_contract ?></p>
-                    <p><strong>Periodo:</strong> <?= $rental_period ?> Dias</p>
+                    <p><strong>Locador:</strong> <?= htmlspecialchars((string) ($supplier_name ?? ''), ENT_QUOTES, 'UTF-8') ?></p>
+                    <p><strong>Contrato:</strong> <?= htmlspecialchars((string) ($rental_contract ?? ''), ENT_QUOTES, 'UTF-8') ?></p>
+                    <p><strong>Periodo:</strong> <?= htmlspecialchars((string) ($rental_period ?? ''), ENT_QUOTES, 'UTF-8') ?> Dias</p>
 
                     <?php endif; ?>
 
@@ -169,8 +169,8 @@ $csrf_token_add_comment = CSRFHelper::generateCSRFToken('csrf_token_add_comment'
 
                 <hr>
 
-                <p><strong>Serviço:</strong> <?= $service ?></p>
-                <p><strong>Observação:</strong> <?= $observation ?></p>
+                <p><strong>Serviço:</strong> <?= htmlspecialchars((string) ($service ?? ''), ENT_QUOTES, 'UTF-8') ?></p>
+                <p><strong>Observação:</strong> <?= htmlspecialchars((string) ($observation ?? ''), ENT_QUOTES, 'UTF-8') ?></p>
             </div>
             <?php else: ?>
             <?php // Caso a Obra não seja encontrada
@@ -217,8 +217,8 @@ $csrf_token_add_comment = CSRFHelper::generateCSRFToken('csrf_token_add_comment'
                         ?>
                     <tr>
                         <td class="d-none d-md-table-cell"><?= $qtd_items += 1 ?></td>
-                        <td><?= $item['description'] ?></td>
-                        <td><?= $item['measurement_units'] ?></td>
+                        <td><?= htmlspecialchars((string) ($item['description'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
+                        <td><?= htmlspecialchars((string) ($item['measurement_units'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
 
                         <?php if ($order_name_type == 'LOCAÇÃO'): ?>
                         <td>
@@ -238,7 +238,7 @@ $csrf_token_add_comment = CSRFHelper::generateCSRFToken('csrf_token_add_comment'
                                         ?>
                         </td>
                         <?php else: ?>
-                        <td class="d-none d-md-table-cell"><?= $item['quantity'] ?></td>
+                        <td class="d-none d-md-table-cell"><?= htmlspecialchars((string) ($item['quantity'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
                         <td>
                             <?php
 
@@ -266,7 +266,7 @@ $csrf_token_add_comment = CSRFHelper::generateCSRFToken('csrf_token_add_comment'
                         </td>
                         <?php endif; ?>
                         <td>
-                            <?= $item['item_status_name'] ?? ''; ?>
+                            <?= htmlspecialchars((string) ($item['item_status_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
                         </td>
                         <td>
 
@@ -274,17 +274,17 @@ $csrf_token_add_comment = CSRFHelper::generateCSRFToken('csrf_token_add_comment'
 
                             <?php  // Formulário para envio dos dados para deletar Item do pedido 
                                         ?>
-                            <form id="formDelete<?= $item['item_id']; ?>" action="<?= $_ENV['URL_ADM']; ?>delete-item"
+                            <form id="formDelete<?= htmlspecialchars((string) ($item['item_id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" action="<?= $_ENV['URL_ADM'] ?>delete-item"
                                 method="POST">
 
-                                <input type="hidden" name="csrf_token" value="<?= $csrf_token_item; ?>">
+                                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars((string) ($csrf_token_item ?? ''), ENT_QUOTES, 'UTF-8') ?>">
 
-                                <input type="hidden" name="order_id" id="order_id" value="<?= $id ?? ''; ?>">
+                                <input type="hidden" name="order_id" id="order_id" value="<?= htmlspecialchars((string) ($id ?? ''), ENT_QUOTES, 'UTF-8') ?>">
 
-                                <input type="hidden" name="item_id" id="item_id" value="<?= $item['item_id'] ?? ''; ?>">
+                                <input type="hidden" name="item_id" id="item_id" value="<?= htmlspecialchars((string) ($item['item_id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
 
                                 <button type="submit" class="btn btn-danger d-block btn-sm me-1 mb-1"
-                                    onclick="confirmDeletion(event, <?= $item['item_id']; ?>)"> <i
+                                    onclick="confirmDeletion(event, <?= htmlspecialchars((string) ($item['item_id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>)"> <i
                                         class="fa-solid fa-trash"></i> Excluir</button>
 
                             </form>
@@ -352,15 +352,15 @@ $csrf_token_add_comment = CSRFHelper::generateCSRFToken('csrf_token_add_comment'
             ?>
             <form action="" method="POST">
 
-                <input type="hidden" name="csrf_token" value="<?= $csrf_token_add_comment; ?>">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars((string) ($csrf_token_add_comment ?? ''), ENT_QUOTES, 'UTF-8') ?>">
 
-                <input type="hidden" name="id" id="id" value="<?= $this->data['order']['id'] ?? ''; ?>">
+                <input type="hidden" name="id" id="id" value="<?= htmlspecialchars((string) ($this->data['order']['id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
 
                 <div class="col-12 mb-2">
                     <label for="new_user_comment" class="form-label fw-bold">Adicionar novo comentário</label>
                     <textarea class="form-control" placeholder="Digite o comentário" name="new_user_comment"
                         id="new_user_comment"
-                        style="height: 100px"><?= $this->data['form']['new_user_comment'] ?? ''; ?></textarea>
+                        style="height: 100px"><?= htmlspecialchars((string) ($this->data['form']['new_user_comment'] ?? ''), ENT_QUOTES, 'UTF-8') ?></textarea>
                 </div>
 
                 <div class="col-12">
@@ -379,8 +379,8 @@ $csrf_token_add_comment = CSRFHelper::generateCSRFToken('csrf_token_add_comment'
 
                     <!-- Ícone -->
                     <div class="me-3">
-                        <span class="badge bg-<?= $comment['color'] ?> p-2 rounded-circle">
-                            <i class="fa-solid <?= $comment['icon'] ?>"></i>
+                        <span class="badge bg-<?= htmlspecialchars((string) ($comment['color'] ?? ''), ENT_QUOTES, 'UTF-8') ?> p-2 rounded-circle">
+                            <i class="fa-solid <?= htmlspecialchars((string) ($comment['icon'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"></i>
                         </span>
                     </div>
 
@@ -392,20 +392,20 @@ $csrf_token_add_comment = CSRFHelper::generateCSRFToken('csrf_token_add_comment'
                                 <!-- Avatar -->
                                 <div class="rounded-circle bg-primary bg-opacity-10 d-flex align-items-center justify-content-center flex-shrink-0"
                                     style="width: 36px; height: 36px; font-size: 1rem; font-weight: 500; color: #0d6efd;">
-                                    <?= strtoupper(substr($comment['user_name'] ?? '', 0, 1)) . strtoupper(substr(strrchr($comment['user_name'] ?? '', ' '), 1, 1)) ?>
+                                    <?= htmlspecialchars(strtoupper(substr($comment['user_name'] ?? '', 0, 1)) . strtoupper(substr(strrchr($comment['user_name'] ?? '', ' '), 1, 1)), ENT_QUOTES, 'UTF-8') ?>
                                 </div>
 
                                 <!-- Conteúdo -->
                                 <div class="flex-grow-1">
                                     <div class="d-flex justify-content-between">
-                                        <strong><?= $comment['user_name'] ?></strong>
+                                        <strong><?= htmlspecialchars((string) ($comment['user_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?></strong>
                                         <small
                                             class="text-muted"><?= date('d/m/Y H:i', strtotime($comment['created_at'])) ?></small>
                                     </div>
 
-                                    <p class="mb-1 mt-2"><?= $comment['message'] ?></p>
+                                    <p class="mb-1 mt-2"><?= nl2br(htmlspecialchars((string) ($comment['message'] ?? ''), ENT_QUOTES, 'UTF-8')) ?></p>
 
-                                    <!-- <small class="text-muted">por <?= $comment['user'] ?></small> -->
+                                    <!-- <small class="text-muted">por <?= htmlspecialchars((string) ($comment['user'] ?? ''), ENT_QUOTES, 'UTF-8') ?></small> -->
                                 </div>
 
                             </div>

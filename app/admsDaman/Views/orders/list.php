@@ -28,11 +28,11 @@ $csrf_token = CSRFHelper::generateCSRFToken('form_delete_order');
 
             <?php  // Formulário para buscar pedido por item 
             ?>
-            <form action="<?= $_ENV['URL_ADM']; ?>list-orders/1" method="GET">
+            <form action="<?= $_ENV['URL_ADM'] ?>list-orders/1" method="GET">
                 <div class="d-flex flex-column flex-sm-row gap-2 align-items-stretch align-items-sm-center">
 
                     <input type="text" class="form-control flex-grow-1" name="description"
-                        value="<?= ($this->data['search']['description'] ?? '') ?>" placeholder="Pesquise por item">
+                        value="<?= htmlspecialchars((string) ($this->data['search']['description'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="Pesquise por item">
 
                     <div class="d-flex gap-2">
                         <button type="submit" class="btn btn-success text-nowrap flex-grow-1 flex-sm-grow-0">
@@ -133,13 +133,13 @@ $csrf_token = CSRFHelper::generateCSRFToken('form_delete_order');
                             }
                             ?>
 
-                    <tr class="<?= $highlightClass ?>">
-                        <td><?= $pedido_id; ?></td>
-                        <td><?= $project_name; ?></td>
-                        <td class="d-none d-md-table-cell"><?= $status_name; ?></td>
-                        <td class="d-none d-md-table-cell"><?= $name_tape; ?></td>
+                    <tr class="<?= htmlspecialchars((string) ($highlightClass ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                        <td><?= htmlspecialchars((string) ($pedido_id ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
+                        <td><?= htmlspecialchars((string) ($project_name ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
+                        <td class="d-none d-md-table-cell"><?= htmlspecialchars((string) ($status_name ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
+                        <td class="d-none d-md-table-cell"><?= htmlspecialchars((string) ($name_tape ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
 
-                        <td class="d-none d-md-table-cell"><?= $created; ?></td>
+                        <td class="d-none d-md-table-cell"><?= htmlspecialchars((string) ($created ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
                         <td class="text-center">
                             <?php if (in_array("ViewOrder", $this->data['buttonPermissions'])): ?>
                             <a href="<?= $_ENV['URL_ADM'] . 'view-order/' . $pedido_id; ?>"
@@ -169,15 +169,15 @@ $csrf_token = CSRFHelper::generateCSRFToken('form_delete_order');
                             <?php  // Formulário para envio dos dados para deletar Pedido 
                                         // 
                                         ?>
-                            <form id="formDelete<?= $pedido_id; ?>" action="<?= $_ENV['URL_ADM']; ?>delete-order"
+                            <form id="formDelete<?= htmlspecialchars((string) ($pedido_id ?? ''), ENT_QUOTES, 'UTF-8') ?>" action="<?= $_ENV['URL_ADM'] ?>delete-order"
                                 method="POST" class="d-inline">
 
-                                <input type="hidden" name="csrf_token" value="<?= $csrf_token; ?>">
+                                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars((string) ($csrf_token ?? ''), ENT_QUOTES, 'UTF-8') ?>">
 
-                                <input type="hidden" name="id" id="id" value="<?= $pedido_id ?? ''; ?>">
+                                <input type="hidden" name="id" id="id" value="<?= htmlspecialchars((string) ($pedido_id ?? ''), ENT_QUOTES, 'UTF-8') ?>">
 
                                 <button type="submit" class="btn btn-danger btn-sm me-1 mb-1"
-                                    onclick="confirmDeletion(event, <?= $pedido_id ?>)"> <i
+                                    onclick="confirmDeletion(event, <?= htmlspecialchars((string) ($pedido_id ?? ''), ENT_QUOTES, 'UTF-8') ?>)"> <i
                                         class="fa-solid fa-trash"></i> Apagar</button>
 
                             </form>
@@ -208,14 +208,14 @@ $csrf_token = CSRFHelper::generateCSRFToken('form_delete_order');
     <h5>Filtrar Pedidos</h5>
 
     <?php // Inclui o action para o formulário sempre submeter e começar da página 1?>
-    <form action="<?= $_ENV['URL_ADM']; ?>list-orders/1" method="GET" id="filterForm">
+    <form action="<?= $_ENV['URL_ADM'] ?>list-orders/1" method="GET" id="filterForm">
 
         <?php // Campo para pesquisar pedido por numero 
         ?>
         <div class="mb-2">
             <label class="mt-4 fw-bold">Nº Pedido</label>
             <input type="text" class="form-control" id="order_number"
-                value="<?= ($this->data['search']['order_number'] ?? '') ?>" name="order_number"
+                value="<?= htmlspecialchars((string) ($this->data['search']['order_number'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" name="order_number"
                 placeholder="Número do pedido">
         </div>
 

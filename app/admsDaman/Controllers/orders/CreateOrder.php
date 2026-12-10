@@ -47,8 +47,6 @@ class CreateOrder
 
             // Chamar método cadastrar passando pelas validações necessárias
             $this->addOrder();
-            // var_dump($this->data['form']);
-            // exit;
 
         } else {
             // Chamar o método carregar a view

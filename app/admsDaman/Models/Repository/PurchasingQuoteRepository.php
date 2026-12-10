@@ -245,8 +245,8 @@ class PurchasingQuoteRepository extends DbConnection
                 $stmt->bindValue(':adms_daman_purchasing_quotes_id', $quoteId,                              PDO::PARAM_INT);
                 $stmt->bindValue(':description',                     $item['description'],                  PDO::PARAM_STR);
                 $stmt->bindValue(':adms_daman_measurement_units_id', $item['adms_daman_measurement_units_id'], PDO::PARAM_INT);
-                $stmt->bindValue(':purchased_quantity',              (float) $item['purchased_quantity']);
-                $stmt->bindValue(':unit_price',                      (float) $item['unit_price']);
+                $stmt->bindValue(':purchased_quantity',              NormalizeDecimal::normalizeDecimal($item['purchased_quantity'] ?? null));
+                $stmt->bindValue(':unit_price',                      NormalizeDecimal::normalizeDecimal($item['unit_price'] ?? null));
                 $stmt->bindValue(':created_at',                      date("Y-m-d H:i:s"));
 
                 $stmt->execute();

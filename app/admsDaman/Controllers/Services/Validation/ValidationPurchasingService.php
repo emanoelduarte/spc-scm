@@ -2,6 +2,7 @@
 
 namespace App\admsDaman\Controllers\Services\Validation;
 
+use App\admsDaman\Helpers\NormalizeDecimal;
 use Rakit\Validation\Validator;
 
 /**
@@ -74,6 +75,21 @@ class ValidationPurchasingService
             // firstofAll - obter a primeira mensagem de erro para cada campo validado.
             foreach ($arrayErrors->firstOfAll() as $key => $message) {
                 $errors[$key] = $message;
+            }
+        }
+
+        // Frete e desconto são opcionais, mas se preenchidos precisam ser números
+        // ("15,50", "1.500,00", "R$ 15,50" e "10%" são aceitos)
+        $decimalFields = [
+            'delivery_value' => 'O frete deve ser um número, como 150,00 ou 1.500,00.',
+            'discount_value' => 'O desconto deve ser um número, como 50,00 ou 2,5.',
+        ];
+
+        foreach ($decimalFields as $field => $message) {
+            $value = trim((string) ($data[$field] ?? ''));
+
+            if ($value !== '' && !NormalizeDecimal::isValid($value)) {
+                $errors[$field] = $message;
             }
         }
 

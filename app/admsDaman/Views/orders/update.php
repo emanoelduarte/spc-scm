@@ -54,17 +54,17 @@ $csrf_token = CSRFHelper::generateCSRFToken('form_update_order');
                 <div class="col-lg-2 col-md-6 col-sm-12">
                     <label for="expected_user_view" class="form-label">Prev. Recebimento </label>
                     <input type="text" disabled class="form-control" id="expected_user_view" name="expected_user_view"
-                        value="<?= $expected_receipt_date; ?>" placeholder="">
+                        value="<?= htmlspecialchars((string) ($expected_receipt_date ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="">
                     <input type="hidden" class="form-control" id="expected_receipt_date" name="expected_receipt_date"
-                        value="<?= $expected_receipt_date; ?>" placeholder="">
+                        value="<?= htmlspecialchars((string) ($expected_receipt_date ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="">
                 </div>
 
                 <div class="col-lg-8 col-md-6 col-sm-12">
                     <label for="solicitante" class="form-label">Solicitante:</label>
                     <input type="text" disabled class="form-control desabled" id="solicitante" name="solicitante"
-                        value="<?= $this->data['form']['usr_name'] ?? '';  ?>" placeholder="Nome do Usuário">
+                        value="<?= htmlspecialchars((string) ($this->data['form']['usr_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="Nome do Usuário">
                     <input type="hidden" class="form-control" id="adms_daman_user_id" name="adms_daman_user_id"
-                        value="<?= $this->data['form']['adms_daman_user_id'] ?? ''; ?>" placeholder="Id do usuário">
+                        value="<?= htmlspecialchars((string) ($this->data['form']['adms_daman_user_id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="Id do usuário">
                 </div>
 
                 <div class="col-lg-2 col-md-6 col-sm-12">
@@ -146,7 +146,7 @@ $csrf_token = CSRFHelper::generateCSRFToken('form_update_order');
                     <label for="adms_daman_acquisition_types_id" class="form-label">Tipo do pedido</label>
 
                     <input type="hidden" name="adms_daman_acquisition_types_id"
-                        value="<?= $this->data['form']['adms_daman_acquisition_types_id'] ?? '' ?>">
+                        value="<?= htmlspecialchars((string) ($this->data['form']['adms_daman_acquisition_types_id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
 
                     <select class="form-select adms_daman_acquisition_types_id" id="adms_daman_acquisition_types_id"
                         name="adms_daman_acquisition_types_id" disabled>
@@ -163,13 +163,13 @@ $csrf_token = CSRFHelper::generateCSRFToken('form_update_order');
                 <div class="col-lg-6 col-md-12 col-sm-12">
                     <label for="service" class="form-label">Descrição do serviço:</label>
                     <input type="text" class="form-control desabled" id="service" name="service"
-                        value="<?= $this->data['form']['service'] ?? '';  ?>" placeholder="Descrição do serviço">
+                        value="<?= htmlspecialchars((string) ($this->data['form']['service'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="Descrição do serviço">
                 </div>
 
                 <div class="col-12">
                     <label for="observation" class="form-label">Observação</label>
                     <textarea class="form-control" placeholder="Observação" name="observation" id="observation"
-                        style="height: 100px"><?= $this->data['form']['observation'] ?? ''; ?></textarea>
+                        style="height: 100px"><?= htmlspecialchars((string) ($this->data['form']['observation'] ?? ''), ENT_QUOTES, 'UTF-8') ?></textarea>
                 </div>
 
                 <?php else : ?>
@@ -177,13 +177,13 @@ $csrf_token = CSRFHelper::generateCSRFToken('form_update_order');
                 <?php // Envia os valores pelo POST sem permitir edição 
                     ?>
                 <input type="hidden" name="adms_daman_project_id"
-                    value="<?= $this->data['form']['adms_daman_project_id'] ?? '' ?>">
+                    value="<?= htmlspecialchars((string) ($this->data['form']['adms_daman_project_id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                 <input type="hidden" name="adms_daman_category_id"
-                    value="<?= $this->data['form']['adms_daman_category_id'] ?? '' ?>">
+                    value="<?= htmlspecialchars((string) ($this->data['form']['adms_daman_category_id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                 <input type="hidden" name="adms_daman_acquisition_types_id"
-                    value="<?= $this->data['form']['adms_daman_acquisition_types_id'] ?? '' ?>">
-                <input type="hidden" name="service" value="<?= $this->data['form']['service'] ?? '' ?>">
-                <input type="hidden" name="observation" value="<?= $this->data['form']['observation'] ?? '' ?>">
+                    value="<?= htmlspecialchars((string) ($this->data['form']['adms_daman_acquisition_types_id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="service" value="<?= htmlspecialchars((string) ($this->data['form']['service'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="observation" value="<?= htmlspecialchars((string) ($this->data['form']['observation'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
 
                 <?php // Exibição visual para o comprador 
                     ?>
@@ -245,15 +245,15 @@ $csrf_token = CSRFHelper::generateCSRFToken('form_update_order');
                     <!-- ITEM DO BANCO (layout completo) -->
                     <div class="row g-1 item-group mb-2 mt-n1">
 
-                        <input type="hidden" name="items[<?= $index ?>][is_new]" value="0">
-                        <input type="hidden" name="items[<?= $index ?>][item_id]" value="<?= $item['item_id'] ?? '' ?>">
+                        <input type="hidden" name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][is_new]" value="0">
+                        <input type="hidden" name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][item_id]" value="<?= htmlspecialchars((string) ($item['item_id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
 
                         <div class="col-lg-6 col-md-12 col-sm-12">
                             <?php if ($index === 0): ?>
                             <label class="fw-bold">Descrição</label>
                             <?php endif; ?>
-                            <input type="text" class="form-control" name="items[<?= $index ?>][description]"
-                                value="<?= $item['description'] ?? '' ?>">
+                            <input type="text" class="form-control" name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][description]"
+                                value="<?= htmlspecialchars((string) ($item['description'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                         </div>
 
                         <?php if (in_array("PurchaseContent", $this->data['buttonPermissions'])): // Verifica se é solicitante de compra ou tem permissão de acessar
@@ -261,32 +261,32 @@ $csrf_token = CSRFHelper::generateCSRFToken('form_update_order');
 
                         <div class="col-lg-1">
                             <?php if ($index === 0): ?><label class="fw-bold">Qtd</label><?php endif; ?>
-                            <input type="text" class="form-control" name="items[<?= $index ?>][quantity]"
-                                value="<?= $item['quantity'] ?? '' ?>">
+                            <input type="text" class="form-control" name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][quantity]"
+                                value="<?= \App\admsDaman\Helpers\NormalizeDecimal::toInput($item['quantity'] ?? null, true) ?>">
                         </div>
                         <?php else : ?>
 
                         <?php // Envia os valores pelo POST sem permitir edição 
                                         ?>
-                        <input type="hidden" name="items[<?= $index ?>][quantity]"
-                            value="<?= $item['quantity'] ?? '' ?>">
+                        <input type="hidden" name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][quantity]"
+                            value="<?= \App\admsDaman\Helpers\NormalizeDecimal::toInput($item['quantity'] ?? null, true) ?>">
 
                         <?php // Exibição visual para o comprador 
                                         ?>
                         <div class="col-lg-1">
                             <?php if ($index === 0): ?><label class="fw-bold">Qtd</label><?php endif; ?>
-                            <input type="text" class="form-control" value="<?= $item['quantity'] ?? '' ?>" disabled>
+                            <input type="text" class="form-control" value="<?= \App\admsDaman\Helpers\NormalizeDecimal::toInput($item['quantity'] ?? null, true) ?>" disabled>
                         </div>
                         <?php endif; ?>
 
                         <div class="col-lg-1">
                             <?php if ($index === 0): ?><label class="fw-bold">Un</label><?php endif; ?>
-                            <select name="items[<?= $index ?>][adms_daman_measurement_units_id]" class="form-select">
+                            <select name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][adms_daman_measurement_units_id]" class="form-select">
                                 <option value="">Selecione</option>
                                 <?php foreach ($this->data['getAllMeasurementUnitsSelect'] as $unit):
                                                 $selected = ($item['adms_daman_measurement_units_id'] ?? '') == $unit['id'] ? 'selected' : '';
                                             ?>
-                                <option value="<?= $unit['id'] ?>" <?= $selected ?>><?= $unit['name'] ?></option>
+                                <option value="<?= htmlspecialchars((string) ($unit['id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" <?= htmlspecialchars((string) ($selected ?? ''), ENT_QUOTES, 'UTF-8') ?>><?= htmlspecialchars((string) ($unit['name'] ?? ''), ENT_QUOTES, 'UTF-8') ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
@@ -295,48 +295,48 @@ $csrf_token = CSRFHelper::generateCSRFToken('form_update_order');
                                     ?>
                         <div class="col-lg-1">
                             <?php if ($index === 0): ?><label class="fw-bold">Comprado</label><?php endif; ?>
-                            <input type="text" class="form-control" name="items[<?= $index ?>][purchased_quantity]"
-                                value="<?= $item['purchased_quantity'] ?? '' ?>">
+                            <input type="text" class="form-control" name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][purchased_quantity]"
+                                value="<?= \App\admsDaman\Helpers\NormalizeDecimal::toInput($item['purchased_quantity'] ?? null, true) ?>">
                         </div>
 
                         <div class="col-lg-1">
                             <?php if ($index === 0): ?><label class="fw-bold">Preço</label><?php endif; ?>
-                            <input type="text" class="form-control" name="items[<?= $index ?>][unit_price]"
-                                value="<?= $item['unit_price'] ?? '' ?>">
+                            <input type="text" class="form-control" name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][unit_price]"
+                                value="<?= \App\admsDaman\Helpers\NormalizeDecimal::toInput($item['unit_price'] ?? null, false) ?>">
                         </div>
                         <?php else : ?>
 
                         <?php // Envia os dados do tipo hidden
                                         ?>
-                        <input type="hidden" name="items[<?= $index ?>][purchased_quantity]"
-                            value="<?= $item['purchased_quantity'] ?? '' ?>">
-                        <input type="hidden" name="items[<?= $index ?>][unit_price]"
-                            value="<?= $item['unit_price'] ?? '' ?>">
+                        <input type="hidden" name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][purchased_quantity]"
+                            value="<?= \App\admsDaman\Helpers\NormalizeDecimal::toInput($item['purchased_quantity'] ?? null, true) ?>">
+                        <input type="hidden" name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][unit_price]"
+                            value="<?= \App\admsDaman\Helpers\NormalizeDecimal::toInput($item['unit_price'] ?? null, false) ?>">
 
 
                         <?php // Exibição visual para o solicitante de compra 
                                         ?>
                         <div class="col-lg-1">
                             <?php if ($index === 0): ?><label class="fw-bold">Comprado</label><?php endif; ?>
-                            <input type="text" class="form-control" value="<?= $item['purchased_quantity'] ?? '' ?>"
+                            <input type="text" class="form-control" value="<?= \App\admsDaman\Helpers\NormalizeDecimal::toInput($item['purchased_quantity'] ?? null, true) ?>"
                                 disabled>
                         </div>
 
                         <div class="col-lg-1">
                             <?php if ($index === 0): ?><label class="fw-bold">Preço</label><?php endif; ?>
-                            <input type="text" class="form-control" value="<?= $item['unit_price'] ?? '' ?>" disabled>
+                            <input type="text" class="form-control" value="<?= \App\admsDaman\Helpers\NormalizeDecimal::toInput($item['unit_price'] ?? null, false) ?>" disabled>
                         </div>
 
                         <?php endif; ?>
 
                         <div class="col-lg-2">
                             <?php if ($index === 0): ?><label class="fw-bold">Status</label><?php endif; ?>
-                            <select name="items[<?= $index ?>][adms_daman_acquisition_status_id]" class="form-select">
+                            <select name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][adms_daman_acquisition_status_id]" class="form-select">
                                 <option value="">Selecione</option>
                                 <?php foreach ($this->data['getAllStatusSelect'] as $status):
                                                 $selected = ($item['adms_daman_acquisition_status_id'] ?? '') == $status['id'] ? 'selected' : '';
                                             ?>
-                                <option value="<?= $status['id'] ?>" <?= $selected ?>><?= $status['name'] ?></option>
+                                <option value="<?= htmlspecialchars((string) ($status['id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" <?= htmlspecialchars((string) ($selected ?? ''), ENT_QUOTES, 'UTF-8') ?>><?= htmlspecialchars((string) ($status['name'] ?? ''), ENT_QUOTES, 'UTF-8') ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
@@ -346,29 +346,29 @@ $csrf_token = CSRFHelper::generateCSRFToken('form_update_order');
                     <!-- 🟢 ITEM NOVO (layout simples) -->
                     <div class="row g-1 item-group mb-2">
 
-                        <input type="hidden" name="items[<?= $index ?>][is_new]" value="1">
-                        <input type="hidden" name="items[<?= $index ?>][item_id]" value="">
-                        <input type="hidden" name="items[<?= $index ?>][temp_id]" value="<?= uniqid('tmp_', true) ?>">
+                        <input type="hidden" name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][is_new]" value="1">
+                        <input type="hidden" name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][item_id]" value="">
+                        <input type="hidden" name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][temp_id]" value="<?= uniqid('tmp_', true) ?>">
 
                         <div class="col-lg-6">
-                            <input type="text" class="form-control" name="items[<?= $index ?>][description]"
-                                value="<?= $item['description'] ?? '' ?>" placeholder="Descrição completa...">
+                            <input type="text" class="form-control" name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][description]"
+                                value="<?= htmlspecialchars((string) ($item['description'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="Descrição completa...">
                         </div>
 
                         <div class="col-lg-3">
-                            <input type="text" class="form-control" name="items[<?= $index ?>][quantity]"
-                                value="<?= $item['quantity'] ?? '' ?>" placeholder="Qtd">
+                            <input type="text" class="form-control" name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][quantity]"
+                                value="<?= \App\admsDaman\Helpers\NormalizeDecimal::toInput($item['quantity'] ?? null, true) ?>" placeholder="Qtd">
                         </div>
 
                         <div class="col-lg-3">
                             <div class="d-flex">
-                                <select name="items[<?= $index ?>][adms_daman_measurement_units_id]"
+                                <select name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][adms_daman_measurement_units_id]"
                                     class="form-select me-2">
                                     <option value="">Selecione</option>
                                     <?php foreach ($this->data['getAllMeasurementUnitsSelect'] as $unit):
                                                     $selected = ($item['adms_daman_measurement_units_id'] ?? '') == $unit['id'] ? 'selected' : '';
                                                 ?>
-                                    <option value="<?= $unit['id'] ?>" <?= $selected ?>><?= $unit['name'] ?></option>
+                                    <option value="<?= htmlspecialchars((string) ($unit['id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" <?= htmlspecialchars((string) ($selected ?? ''), ENT_QUOTES, 'UTF-8') ?>><?= htmlspecialchars((string) ($unit['name'] ?? ''), ENT_QUOTES, 'UTF-8') ?></option>
                                     <?php endforeach; ?>
                                 </select>
 

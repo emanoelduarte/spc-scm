@@ -219,7 +219,7 @@ class UpdateRentalOrder
             return;
         }
 
-        // Chamar serviço de comentários automáticos
+        // Montar o histórico ANTES do update: ele compara com os valores atuais do banco
         $commentService = new OrderCommentService();
         $changesArray = $commentService->logBatch($this->data['form']);
 
@@ -227,22 +227,24 @@ class UpdateRentalOrder
         $orderUpdate = new OrdersRepository();
         $result = $orderUpdate->updateOrder($this->data['form']);
 
-        $newItemsMap = $result['newItemsMap'] ?? [];
+        // Gravar o histórico só se a edição foi gravada de fato
+        // (antes o histórico registrava mudanças mesmo quando o update falhava)
+        if ($result && !empty($changesArray)) {
 
-        foreach ($changesArray as &$change) {
+            $newItemsMap = $result['newItemsMap'] ?? [];
 
-            if (
-                $change['action'] === 'add_item' &&
-                !empty($change['temp_id']) &&
-                isset($newItemsMap[$change['temp_id']])
-            ) {
-                $change['item_id'] = $newItemsMap[$change['temp_id']];
+            foreach ($changesArray as &$change) {
+
+                if (
+                    $change['action'] === 'add_item' &&
+                    !empty($change['temp_id']) &&
+                    isset($newItemsMap[$change['temp_id']])
+                ) {
+                    $change['item_id'] = $newItemsMap[$change['temp_id']];
+                }
             }
-        }
-        unset($change);
+            unset($change);
 
-        // Verificar se o retorno teve dados ou foi array vazio
-        if (!empty($changesArray)) {
             $orderComments = new OrderCommentsRepository();
             $orderComments->insertMultipleComments($changesArray);
         }

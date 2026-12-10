@@ -34,7 +34,8 @@ class DiscountCalculator
                 $sub_tot = 0;
 
                 foreach ($selectedItems as $item) {
-                    $tot_item = (float)$item['purchased_quantity'] * (float)$item['unit_price'];
+                    $tot_item = NormalizeDecimal::normalizeDecimal($item['purchased_quantity'] ?? null)
+                        * NormalizeDecimal::normalizeDecimal($item['unit_price'] ?? null);
                     $sub_tot += $tot_item;
                 }
 
