@@ -3,6 +3,7 @@
 namespace App\admsDaman\Controllers\purchasing;
 
 use App\admsDaman\Helpers\CSRFHelper;
+use App\admsDaman\Helpers\SeasonalAnimation;
 use App\admsDaman\Models\Repository\OrderCommentsRepository;
 use App\admsDaman\Models\Repository\OrdersRepository;
 use App\admsDaman\Models\Repository\PurchasingQuoteRepository;
@@ -75,6 +76,9 @@ class ApprovePurchasingQuote
 
             // Criar a mensagem de sucesso ao cadastrar/autorizar
             $_SESSION['success'] = "Compra autorizada com sucesso!";
+
+            // No período de Natal, a próxima página solta confete
+            SeasonalAnimation::celebrateApproval();
 
             // Redirecionar o usuário para a página de visualizar a compra recem criada
             header("Location: {$_ENV['URL_ADM']}view-purchasing/$result");

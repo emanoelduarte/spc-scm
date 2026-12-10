@@ -2,8 +2,17 @@
     <?php // Navbar Brand 
     ?>
     <a class="navbar-brand ps-3" href="<?= $_ENV['URL_ADM'] ?>dashboard">
-        <img src="<?= $_ENV['URL_ADM'] ?>public/admsDaman/image/brand/daman_logo_150px.png"
-            alt="<?= $_ENV['APP_NAME'] ?>" height="40">
+        <span class="brand-logo-wrap">
+            <img src="<?= $_ENV['URL_ADM'] ?>public/admsDaman/image/brand/daman_logo_150px.png"
+                alt="<?= $_ENV['APP_NAME'] ?>" height="40">
+
+            <?php
+            // Gorro de Papai Noel no logo (só no período de Natal)
+            if (\App\admsDaman\Helpers\SeasonalTheme::current() === 'natal') {
+                include 'app/admsDaman/Views/partials/seasonal/santaHat.php';
+            }
+            ?>
+        </span>
     </a>
     <?php // Sidebar Toggle 
     ?>

@@ -23,6 +23,11 @@
 
     <link rel="stylesheet" href="<?= $_ENV['URL_ADM']; ?>public/admsDaman/css/bootstrap.min.css">
 
+    <?php if (\App\admsDaman\Helpers\SeasonalTheme::current() === 'natal'): ?>
+        <!-- Detalhe de Natal na navbar (gorro no logo) -->
+        <link rel="stylesheet" href="<?= $_ENV['URL_ADM']; ?>public/admsDaman/css/seasonal-navbar.css">
+    <?php endif; ?>
+
     <script src="https://use.fontawesome.com/releases/v6.3.0/js/all.js" crossorigin="anonymous"></script>
 
     <!-- CDN - CALENDÁRIO-->
@@ -118,6 +123,10 @@
     <?php // Inclui o script de direct_expense_allocations.js
     ?>
     <script src="<?= $_ENV['URL_ADM']; ?>public/admsDaman/js/direct_expense_allocations.js" defer></script>
+
+    <?php // Animações sazonais (Natal: mensagem do dia, neve e confete ao aprovar compra). Não imprime nada fora do período.
+    ?>
+    <?php include 'app/admsDaman/Views/partials/seasonal/animations.php'; ?>
 
 </body>
 

@@ -1,0 +1,134 @@
+/*
+ * ============================================================
+ * TELA DE LOGIN - TEMA DE NATAL
+ * ============================================================
+ *
+ * Carregado pelo layout login.php só no período de Natal
+ * (ver App\admsDaman\Helpers\SeasonalTheme).
+ *
+ * A cena (SVG) fica em Views/partials/login/natalScene.php
+ * e substitui a foto de fundo na área da imagem.
+ */
+
+/* A cena ocupa a área da imagem; a foto não aparece */
+body.theme-natal .login-hero {
+    overflow: hidden;
+    background-image: none !important;
+    background-color: #0b0b0b;
+}
+
+.xmas-scene {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+/* Degradê de junção com o painel fica por cima da cena */
+body.theme-natal .login-hero::after {
+    z-index: 2;
+}
+
+
+/* ---------- Árvore de luzes ---------- */
+
+.tree-wire polyline {
+    fill: none;
+    stroke: #4a4232;
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+}
+
+.xmas-scene .bulb {
+    animation: xmasTwinkle 3.3s ease-in-out infinite;
+}
+
+.xmas-scene .bulb .core {
+    fill: var(--c);
+}
+
+.xmas-scene .bulb .glow {
+    fill: var(--c);
+    opacity: .35;
+    filter: url(#blur2);
+}
+
+@keyframes xmasTwinkle {
+    0%, 100% { opacity: 1; }
+    45%, 55% { opacity: .35; }
+}
+
+
+/* ---------- Estrela ---------- */
+
+.star polygon {
+    fill: #F3C710;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: xmasStarPulse 2.6s ease-in-out infinite;
+}
+
+.star-halo {
+    fill: #F3C710;
+    opacity: .28;
+    filter: url(#blur2);
+    animation: xmasHaloPulse 2.6s ease-in-out infinite;
+}
+
+@keyframes xmasStarPulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.12); }
+}
+
+@keyframes xmasHaloPulse {
+    0%, 100% { opacity: .12; }
+    50% { opacity: .28; }
+}
+
+
+/* ---------- Luzes desfocadas e brilho caindo ---------- */
+
+.bokeh circle {
+    fill: #F3C710;
+}
+
+.dust circle {
+    fill: #FFE7A0;
+    animation-name: xmasFall;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+}
+
+@keyframes xmasFall {
+    0% { transform: translateY(0); opacity: 0; }
+    10% { opacity: .85; }
+    85% { opacity: .6; }
+    100% { transform: translateY(990px); opacity: 0; }
+}
+
+
+/* ---------- Celular: metade das partículas ---------- */
+
+@media (max-width: 991.98px) {
+    .xmas-scene .desktop-only {
+        display: none;
+    }
+}
+
+
+/* ---------- Quem pediu menos movimento no aparelho ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+    .dust {
+        display: none;
+    }
+
+    .xmas-scene .bulb,
+    .star polygon,
+    .star-halo {
+        animation: none;
+    }
+}

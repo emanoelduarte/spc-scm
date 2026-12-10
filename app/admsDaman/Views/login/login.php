@@ -6,12 +6,11 @@ use App\admsDaman\Helpers\CSRFHelper;
  * O e-mail volta preenchido (escapado) se o login falhar.
  * A senha NUNCA volta para o HTML.
  */
-
 $username = htmlspecialchars((string) ($this->data['form']['username'] ?? ''), ENT_QUOTES);
 
 ?>
 
-<div class="login-eyebrow">Área restrita</div>
+<div class="login-eyebrow"><?= htmlspecialchars(\App\admsDaman\Helpers\SeasonalTheme::eyebrow('Área restrita')); ?></div>
 
 <h1 class="login-title">Acesse sua conta</h1>
 

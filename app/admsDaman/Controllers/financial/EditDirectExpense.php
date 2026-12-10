@@ -362,7 +362,7 @@ class EditDirectExpense
 
         $this->data['projects'] =
             $projectsRepository
-            ->getAllProjectsSelectActive();
+            ->getAllProjectsSelect();
 
 
         /*

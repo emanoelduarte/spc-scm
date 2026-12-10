@@ -1,0 +1,205 @@
+/*
+ * ============================================================
+ * TELA DE LOGIN - TEMA DE ANO NOVO
+ * ============================================================
+ *
+ * Carregado pelo layout login.php só no período de Ano Novo
+ * (ver App\admsDaman\Helpers\SeasonalTheme).
+ * Cena: Views/partials/login/reveillonScene.php
+ */
+
+body.theme-reveillon .login-hero {
+    overflow: hidden;
+    background-image: none !important;
+    background-color: #0b0b0b;
+}
+
+body.theme-reveillon .login-hero::after {
+    z-index: 2;
+}
+
+.ny-scene {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.ny-grid {
+    opacity: .035;
+}
+
+.ny-bokeh circle {
+    fill: #F3C710;
+}
+
+
+/* ---------- O ano: traço de projeto que se desenha ---------- */
+
+.ny-strokes polyline {
+    fill: none;
+    stroke: #8a7434;
+    stroke-width: 1.6;
+    stroke-linejoin: miter;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: nyDraw 1.6s ease-in-out forwards;
+}
+
+@keyframes nyDraw {
+    to { stroke-dashoffset: 0; }
+}
+
+
+/* ---------- Lâmpadas acendendo ao longo do traço ---------- */
+
+.ny-bulb {
+    opacity: 0;
+    animation:
+        nyBulbOn .35s ease-out var(--on) forwards,
+        nyTwinkle 3.3s ease-in-out calc(var(--on) + .35s + var(--tw)) infinite;
+}
+
+.ny-bulb .core {
+    fill: var(--c);
+}
+
+.ny-bulb .glow {
+    fill: var(--c);
+    opacity: .35;
+    filter: url(#nyBlur);
+}
+
+@keyframes nyBulbOn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes nyTwinkle {
+    0%, 100% { opacity: 1; }
+    45%, 55% { opacity: .4; }
+}
+
+
+/* ---------- Linha de cota "Feliz Ano Novo" ---------- */
+
+.ny-dimension line {
+    stroke: #F3C710;
+    stroke-width: 1.4;
+    opacity: .75;
+}
+
+.ny-dimension text {
+    fill: #F3C710;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 21px;
+    font-weight: 600;
+    letter-spacing: .32em;
+}
+
+.ny-dimension,
+.ny-logo {
+    opacity: 0;
+    animation: nyFadeIn 1s ease-out 2.2s forwards;
+}
+
+@keyframes nyFadeIn {
+    to { opacity: 1; }
+}
+
+
+/* ---------- Fogos de traço fino ---------- */
+
+.ny-burst line {
+    stroke: var(--c);
+    stroke-width: 1.3;
+    stroke-linecap: round;
+    stroke-dasharray: .35 1;
+    stroke-dashoffset: .35;
+    opacity: 0;
+    animation: nyRay 6s cubic-bezier(.15, .7, .3, 1) var(--delay) infinite;
+}
+
+.ny-burst circle {
+    fill: var(--c);
+    opacity: 0;
+    animation: nyTip 6s ease-out var(--delay) infinite;
+}
+
+@keyframes nyRay {
+    0% { stroke-dashoffset: .35; opacity: 0; }
+    2% { opacity: .9; }
+    30% { stroke-dashoffset: -.65; opacity: .7; }
+    42% { stroke-dashoffset: -1; opacity: 0; }
+    100% { opacity: 0; }
+}
+
+@keyframes nyTip {
+    0%, 18% { opacity: 0; }
+    24% { opacity: .9; }
+    50% { opacity: 0; }
+    100% { opacity: 0; }
+}
+
+
+/* ---------- Brilhos e bolhas ---------- */
+
+.ny-sparkle {
+    fill: #FFF1BF;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: nySparkle 3.2s ease-in-out infinite;
+}
+
+@keyframes nySparkle {
+    0%, 100% { transform: scale(.3); opacity: .2; }
+    50% { transform: scale(1); opacity: .95; }
+}
+
+.ny-bubbles circle {
+    fill: none;
+    stroke: #FFE7A0;
+    stroke-width: 1.1;
+    animation-name: nyRise;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+}
+
+@keyframes nyRise {
+    0% { transform: translateY(0); opacity: 0; }
+    10% { opacity: .55; }
+    80% { opacity: .35; }
+    100% { transform: translateY(-1000px); opacity: 0; }
+}
+
+
+/* ---------- Celular: menos partículas ---------- */
+
+@media (max-width: 991.98px) {
+    .ny-scene .desktop-only {
+        display: none;
+    }
+}
+
+
+/* ---------- Menos movimento: cena pronta e parada ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+    .ny-bubbles,
+    .ny-fireworks {
+        display: none;
+    }
+
+    .ny-strokes polyline,
+    .ny-bulb,
+    .ny-dimension,
+    .ny-logo,
+    .ny-sparkle {
+        animation: none;
+        stroke-dashoffset: 0;
+        opacity: 1;
+    }
+}

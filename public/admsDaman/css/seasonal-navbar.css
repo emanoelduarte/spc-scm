@@ -1,0 +1,62 @@
+/*
+ * ============================================================
+ * NAVBAR - DETALHE DE NATAL (gorro no logo)
+ * ============================================================
+ *
+ * Carregado pelo layout main.php só no período de Natal
+ * (ver App\admsDaman\Helpers\SeasonalTheme).
+ * Marcação: Views/partials/seasonal/santaHat.php
+ */
+
+.brand-logo-wrap {
+    position: relative;
+    display: inline-block;
+    line-height: 0;
+}
+
+/* Ponto de apoio do gorro (a base dele), girado conforme a posição */
+.santa-hat {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    width: 0;
+    height: 0;
+    transform: rotate(var(--r));
+    pointer-events: none;
+}
+
+/* Gorro apoiado: a base fica no ponto de apoio e ele balança de leve */
+.santa-hat__body {
+    position: absolute;
+    left: -8.8px;
+    top: -13.6px;
+    overflow: visible;
+    transform-origin: 8.8px 13.6px;
+    animation: santaHatSway 4.2s ease-in-out infinite;
+}
+
+@keyframes santaHatSway {
+    0%, 100% { transform: rotate(-3deg); }
+    50% { transform: rotate(3deg); }
+}
+
+/* Gorro pendurado: balança como pêndulo a partir do nó */
+.santa-hat__swing {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-origin: 0 0;
+    animation: santaHatSwing 3.2s ease-in-out infinite;
+}
+
+@keyframes santaHatSwing {
+    0%, 100% { transform: rotate(-9deg); }
+    50% { transform: rotate(9deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .santa-hat__body,
+    .santa-hat__swing {
+        animation: none;
+    }
+}

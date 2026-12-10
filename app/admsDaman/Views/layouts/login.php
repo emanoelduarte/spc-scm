@@ -11,6 +11,15 @@
 
     <link rel="stylesheet" href="<?= $_ENV['URL_ADM']; ?>public/admsDaman/css/login.css">
 
+    <?php
+    // Tema sazonal (ex.: Natal) decidido pela data no servidor
+    $seasonalTheme = \App\admsDaman\Helpers\SeasonalTheme::current();
+    ?>
+
+    <?php if ($seasonalTheme): ?>
+        <link rel="stylesheet" href="<?= $_ENV['URL_ADM']; ?>public/admsDaman/css/login-<?= $seasonalTheme; ?>.css">
+    <?php endif; ?>
+
     <script src="https://use.fontawesome.com/releases/v6.3.0/js/all.js" crossorigin="anonymous"></script>
 
     <title>
@@ -18,7 +27,7 @@
     </title>
 </head>
 
-<body class="login-page">
+<body class="login-page<?= $seasonalTheme ? ' theme-' . $seasonalTheme : ''; ?>">
 
     <div class="login-shell">
 
@@ -31,6 +40,14 @@
             role="img"
             aria-label="<?= htmlspecialchars($_ENV['APP_NAME']); ?>"
             style="background-image: url('<?= $_ENV['URL_ADM']; ?>public/admsDaman/image/login/login-background.jpg');">
+
+            <?php
+            // Cena do tema (natalScene.php / reveillonScene.php)
+            if ($seasonalTheme) {
+                include __DIR__ . '/../partials/login/' . $seasonalTheme . 'Scene.php';
+            }
+            ?>
+
         </div>
 
 
