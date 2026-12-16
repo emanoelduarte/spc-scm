@@ -1981,6 +1981,44 @@ class PurchaseDocumentService extends DbConnection
 
 
             /*
+             * =================================================
+             * O QUE PODE SER ALTERADO
+             * =================================================
+             *
+             * - Lançamento MANUAL (compra avulsa ou obrigação
+             *   financeira): origem, documento, fornecedor, valor
+             *   total, condição de pagamento e rateio.
+             * - NF-e e renegociação: só o rateio. Os dados do
+             *   documento vêm da nota (ou da renegociação) e não
+             *   podem ficar diferentes dela.
+             *
+             * Mesmo que o HTML seja manipulado, campos bloqueados
+             * enviados no POST são simplesmente ignorados aqui.
+             */
+            $documentOrigin =
+                (string) (
+                    $purchaseDocument['document_origin']
+                    ?? ''
+                );
+
+            $canEditDocumentData =
+                in_array(
+                    $documentOrigin,
+                    ['MANUAL', 'FINANCIAL_OBLIGATION'],
+                    true
+                );
+
+            $manualDocumentData =
+                $canEditDocumentData
+                    ? $this->prepareManualDocumentData(
+                        $data,
+                        $purchaseDocument,
+                        $purchaseDate
+                    )
+                    : null;
+
+
+            /*
              * Um lançamento FB continua usando o fluxo
              * específico de confirmação de parcelas.
              *
@@ -2477,13 +2515,15 @@ class PurchaseDocumentService extends DbConnection
              * =================================================
              */
             $documentTotalCents =
-                (int) round(
-                    (float) (
-                        $purchaseDocument['total_value']
-                        ?? 0
-                    )
-                        * 100
-                );
+                $manualDocumentData !== null
+                    ? $manualDocumentData['total_cents']
+                    : (int) round(
+                        (float) (
+                            $purchaseDocument['total_value']
+                            ?? 0
+                        )
+                            * 100
+                    );
 
 
             if ($documentTotalCents <= 0) {
@@ -2543,6 +2583,63 @@ class PurchaseDocumentService extends DbConnection
 
                 throw new RuntimeException(
                     'Não foi possível atualizar os dados do lançamento.'
+                );
+            }
+
+
+            /*
+             * =================================================
+             * DADOS DO DOCUMENTO (só lançamento manual)
+             * =================================================
+             */
+            if ($manualDocumentData !== null) {
+
+                $this->assertCardPaymentMethodChange(
+                    $manualDocumentData,
+                    $purchaseDocument,
+                    $paymentScheduleStatus,
+                    $finalInstallmentCount,
+                    count($preparedCreates) + count($preparedUpdates)
+                );
+
+                $this->purchaseDocumentsRepository
+                    ->updateManualDocumentData(
+                        $purchaseDocumentId,
+                        $manualDocumentData
+                    );
+            }
+
+
+            /*
+             * =================================================
+             * RATEIO (manual, NF-e e renegociação)
+             * =================================================
+             *
+             * O campo "allocations_editor" só existe na tela de
+             * edição. Sem ele (ex.: outra tela chamando este
+             * método), o rateio atual fica como está.
+             */
+            $allocationChanges = null;
+
+            if (!empty($data['allocations_editor'])) {
+
+                $allocationChanges =
+                    $this->replaceAllocations(
+                        $purchaseDocumentId,
+                        $data,
+                        $documentTotalCents,
+                        $updatedBy
+                    );
+
+            } elseif (
+                $manualDocumentData !== null
+                &&
+                $manualDocumentData['total_cents']
+                !== (int) round((float) ($purchaseDocument['total_value'] ?? 0) * 100)
+            ) {
+
+                throw new RuntimeException(
+                    'O valor total mudou: revise o rateio entre obras antes de salvar.'
                 );
             }
 
@@ -2624,9 +2721,43 @@ class PurchaseDocumentService extends DbConnection
             }
 
 
+            /*
+             * Com valor e parcelas alterados, o lançamento pode ter
+             * deixado de estar todo pago (ou passado a estar).
+             */
+            $this->syncDocumentPaidStatus(
+                $purchaseDocumentId,
+                (string) ($purchaseDocument['status'] ?? ''),
+                $paymentScheduleStatus
+            );
+
+
             if ($transactionStarted) {
 
                 $connection->commit();
+            }
+
+
+            /*
+             * Registro do que mudou nos dados do documento e no rateio
+             * (dado financeiro: precisa ficar rastreável).
+             */
+            if (
+                !empty($manualDocumentData['changes'])
+                ||
+                !empty($allocationChanges)
+            ) {
+
+                GenerateLog::generateLog(
+                    'info',
+                    'Lançamento financeiro: dados do documento/rateio alterados.',
+                    [
+                        'purchase_document_id' => $purchaseDocumentId,
+                        'updated_by' => $updatedBy,
+                        'document' => $manualDocumentData['changes'] ?? [],
+                        'allocations' => $allocationChanges ?? [],
+                    ]
+                );
             }
 
 
@@ -2660,6 +2791,314 @@ class PurchaseDocumentService extends DbConnection
 
 
             throw $err;
+        }
+    }
+
+
+    /**
+     * Validar e preparar os dados do documento de um lançamento MANUAL.
+     *
+     * Retorna os campos prontos para gravar, o total em centavos e a
+     * lista do que mudou (para o log).
+     */
+    private function prepareManualDocumentData(
+        array $data,
+        array $purchaseDocument,
+        string $purchaseDate
+    ): array {
+
+        $paymentScheduleStatus =
+            (string) ($purchaseDocument['payment_schedule_status'] ?? 'confirmed');
+
+        // Origem: só entre compra avulsa e obrigação financeira
+        $entryType =
+            strtolower(trim((string) ($data['financial_entry_type'] ?? '')));
+
+        if (!in_array($entryType, ['purchase', 'financial_obligation'], true)) {
+            throw new RuntimeException(
+                'Selecione a origem do lançamento: Compra avulsa ou Obrigação financeira.'
+            );
+        }
+
+        $isObligation =
+            $entryType === 'financial_obligation';
+
+        // Fornecedor
+        $supplierId =
+            (int) ($data['adms_daman_supplier_id'] ?? 0);
+
+        if ($supplierId <= 0) {
+            throw new RuntimeException('Informe o fornecedor.');
+        }
+
+        $supplier =
+            $this->suppliersRepository->getSupplier($supplierId);
+
+        if (!$supplier) {
+            throw new RuntimeException('Fornecedor não encontrado.');
+        }
+
+        if (
+            $isObligation
+            &&
+            (int) ($supplier['adms_daman_suppliers_types_id'] ?? 0)
+            !== SuppliersRepository::TYPE_FINANCIAL_OBLIGATION
+        ) {
+            throw new RuntimeException(
+                'Para uma obrigação financeira, selecione um fornecedor do tipo Obrigação Financeira.'
+            );
+        }
+
+        // Documento
+        $documentNumber =
+            trim((string) ($data['document_number'] ?? ''));
+
+        if (mb_strlen($documentNumber) > 60) {
+            throw new RuntimeException('O número do documento pode ter no máximo 60 caracteres.');
+        }
+
+        if ($isObligation) {
+
+            // Mesmo padrão do cadastro da obrigação: sem tipo,
+            // número obrigatório e data do documento = data da compra.
+            if ($documentNumber === '') {
+                throw new RuntimeException('Informe o número ou a referência da obrigação.');
+            }
+
+            $documentType = null;
+            $documentDate = $purchaseDate;
+
+        } else {
+
+            $documentType =
+                strtoupper(trim((string) ($data['document_type'] ?? '')));
+
+            if (
+                $documentType !== ''
+                &&
+                !in_array($documentType, ['CUPOM', 'RECIBO', 'NOTA', 'OUTRO', 'SEM_DOCUMENTO'], true)
+            ) {
+                throw new RuntimeException('Tipo de documento inválido.');
+            }
+
+            $documentDate =
+                trim((string) ($data['document_date'] ?? ''));
+
+            if ($documentDate !== '' && !$this->isValidDate($documentDate)) {
+                throw new RuntimeException('Informe uma data do documento válida.');
+            }
+        }
+
+        // Valor total
+        $totalCents =
+            $this->moneyToCents((string) ($data['total_value'] ?? ''));
+
+        if ($totalCents <= 0) {
+            throw new RuntimeException('Informe um valor total válido.');
+        }
+
+        // Condição de pagamento (pode ficar vazia enquanto o lançamento é FB)
+        $paymentMethodId =
+            (int) ($data['adms_daman_payment_method_id'] ?? 0);
+
+        if ($paymentMethodId <= 0 && $paymentScheduleStatus !== 'pending') {
+            throw new RuntimeException('Informe a condição de pagamento.');
+        }
+
+        if ($paymentMethodId > 0 && !$this->paymentMethodsRepository->getById($paymentMethodId)) {
+            throw new RuntimeException('Condição de pagamento não encontrada.');
+        }
+
+        $prepared = [
+            'financial_entry_type' => $entryType,
+            'adms_daman_supplier_id' => $supplierId,
+            'document_type' => $documentType !== '' ? $documentType : null,
+            'document_number' => $documentNumber !== '' ? $documentNumber : null,
+            'document_date' => $documentDate !== '' ? $documentDate : null,
+            'total_value' => number_format($totalCents / 100, 2, '.', ''),
+            'adms_daman_payment_method_id' => $paymentMethodId,
+        ];
+
+        // O que mudou (para o log)
+        $before = [
+            'financial_entry_type' => (string) ($purchaseDocument['financial_entry_type'] ?? ''),
+            'adms_daman_supplier_id' => (int) ($purchaseDocument['adms_daman_supplier_id'] ?? 0),
+            'document_type' => $purchaseDocument['document_type'] ?? null,
+            'document_number' => $purchaseDocument['document_number'] ?? null,
+            'document_date' => $purchaseDocument['document_date'] ?? null,
+            'total_value' => number_format((float) ($purchaseDocument['total_value'] ?? 0), 2, '.', ''),
+            'adms_daman_payment_method_id' => (int) ($purchaseDocument['adms_daman_payment_method_id'] ?? 0),
+        ];
+
+        $changes = [];
+
+        foreach ($prepared as $field => $newValue) {
+            if ((string) ($before[$field] ?? '') !== (string) ($newValue ?? '')) {
+                $changes[$field] = ['de' => $before[$field] ?? null, 'para' => $newValue];
+            }
+        }
+
+        $prepared['total_cents'] = $totalCents;
+        $prepared['changes'] = $changes;
+
+        return $prepared;
+    }
+
+
+    /**
+     * Trocar a condição para CARTÃO depois do lançamento.
+     *
+     * No cadastro, compra no cartão nasce com uma única parcela já
+     * baixada (pay_on_save). Na edição a baixa não é criada
+     * automaticamente, então só deixamos trocar para cartão quando o
+     * lançamento já está nesse formato: uma única parcela, já paga.
+     */
+    private function assertCardPaymentMethodChange(
+        array $manualDocumentData,
+        array $purchaseDocument,
+        string $paymentScheduleStatus,
+        int $finalInstallmentCount,
+        int $editableInstallmentCount
+    ): void {
+
+        $newMethodId = (int) $manualDocumentData['adms_daman_payment_method_id'];
+        $oldMethodId = (int) ($purchaseDocument['adms_daman_payment_method_id'] ?? 0);
+
+        if (
+            $newMethodId <= 0
+            ||
+            $newMethodId === $oldMethodId
+            ||
+            !$this->isCardPaymentMethod($newMethodId)
+        ) {
+            return;
+        }
+
+        if (
+            $paymentScheduleStatus === 'pending'
+            ||
+            $finalInstallmentCount !== 1
+            ||
+            $editableInstallmentCount > 0
+        ) {
+            throw new RuntimeException(
+                'Para mudar a condição para Cartão, o lançamento precisa ter uma única parcela já paga. '
+                    . 'Se não for o caso, exclua o lançamento e cadastre de novo como compra no cartão.'
+            );
+        }
+    }
+
+
+    /**
+     * Gravar de novo o rateio inteiro do lançamento.
+     *
+     * Usa as mesmas regras do cadastro (PurchaseDocumentAllocationService):
+     * sem rateio = 100% na obra principal; com rateio = 2 ou mais obras,
+     * sem repetir, somando exatamente o valor total.
+     *
+     * @return array O que mudou (para o log); vazio se nada mudou.
+     */
+    private function replaceAllocations(
+        int $purchaseDocumentId,
+        array $data,
+        int $documentTotalCents,
+        int $updatedBy
+    ): array {
+
+        $allocations =
+            $this->purchaseDocumentAllocationService
+                ->normalizeAllocations(
+                    $data,
+                    number_format($documentTotalCents / 100, 2, '.', '')
+                );
+
+        // Rateio atual, para comparar e registrar
+        $current =
+            $this->purchaseDocumentAllocationsRepository
+                ->getByPurchaseDocumentId($purchaseDocumentId);
+
+        $summarize = static function (array $rows): array {
+            $summary = [];
+
+            foreach ($rows as $row) {
+                $summary[(int) $row['adms_daman_project_id']] =
+                    number_format((float) $row['allocated_amount'], 2, '.', '');
+            }
+
+            ksort($summary);
+
+            return $summary;
+        };
+
+        $before = $summarize($current);
+        $after = $summarize($allocations);
+
+        if ($before === $after) {
+            return [];
+        }
+
+        $this->purchaseDocumentAllocationsRepository
+            ->deleteByPurchaseDocumentId($purchaseDocumentId);
+
+        $created =
+            $this->purchaseDocumentAllocationsRepository
+                ->createMany($purchaseDocumentId, $allocations, $updatedBy);
+
+        if (!$created) {
+            throw new RuntimeException('Não foi possível gravar o rateio do lançamento.');
+        }
+
+        // A primeira obra do rateio é a obra principal do lançamento
+        $this->purchaseDocumentsRepository
+            ->updateMainProject(
+                $purchaseDocumentId,
+                (int) $allocations[0]['adms_daman_project_id']
+            );
+
+        return ['de' => $before, 'para' => $after];
+    }
+
+
+    /**
+     * Manter o status do lançamento coerente com as parcelas:
+     * todas pagas = encerrado (closed); alguma em aberto = aberto (open).
+     */
+    private function syncDocumentPaidStatus(
+        int $purchaseDocumentId,
+        string $currentStatus,
+        string $paymentScheduleStatus
+    ): void {
+
+        if (
+            $paymentScheduleStatus !== 'confirmed'
+            ||
+            !in_array($currentStatus, ['open', 'closed'], true)
+        ) {
+            return;
+        }
+
+        $installments =
+            $this->purchaseInstallmentsRepository
+                ->getByPurchaseDocumentId($purchaseDocumentId);
+
+        if (empty($installments)) {
+            return;
+        }
+
+        $allPaid = true;
+
+        foreach ($installments as $installment) {
+            if (($installment['status'] ?? '') !== 'OK') {
+                $allPaid = false;
+                break;
+            }
+        }
+
+        $newStatus = $allPaid ? 'closed' : 'open';
+
+        if ($newStatus !== $currentStatus) {
+            $this->purchaseDocumentsRepository
+                ->updateStatus($purchaseDocumentId, $newStatus);
         }
     }
 

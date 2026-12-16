@@ -194,6 +194,52 @@ class PurchaseDocumentAllocationsRepository extends DbConnection
 
 
     /**
+     * Apagar todo o rateio de um lançamento.
+     *
+     * Usado na edição: o rateio é sempre gravado de novo, por inteiro,
+     * logo em seguida (createMany), dentro da mesma transação.
+     * Nenhuma outra tabela aponta para os rateios, então apagar e
+     * recriar é seguro e mais simples do que comparar linha a linha.
+     */
+    public function deleteByPurchaseDocumentId(
+        int $purchaseDocumentId
+    ): bool {
+
+        try {
+
+            $stmt =
+                $this->getConnection()->prepare(
+                    'DELETE FROM adms_daman_purchase_document_allocations
+                     WHERE adms_daman_purchase_document_id = :purchase_document_id'
+                );
+
+            $stmt->bindValue(
+                ':purchase_document_id',
+                $purchaseDocumentId,
+                PDO::PARAM_INT
+            );
+
+            return $stmt->execute();
+
+        } catch (PDOException $e) {
+
+            GenerateLog::generateLog(
+                'error',
+                'Erro ao apagar o rateio do lançamento financeiro.',
+                [
+                    'purchase_document_id' =>
+                    $purchaseDocumentId,
+                    'error' =>
+                    $e->getMessage(),
+                ]
+            );
+
+            throw $e;
+        }
+    }
+
+
+    /**
      * Recuperar todos os rateios pertencentes
      * a um lançamento financeiro.
      *

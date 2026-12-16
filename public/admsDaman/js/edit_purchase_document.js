@@ -79,11 +79,116 @@
         ?? 'confirmed';
 
 
-    const documentTotalCents =
-        Number(
+    const totalValueInput =
+        document.getElementById(
+            'total_value'
+        );
+
+    const documentTotalElement =
+        document.getElementById(
+            'editInstallmentsDocumentTotal'
+        );
+
+
+    /*
+     * Valor total do documento.
+     *
+     * No lançamento manual o campo "total_value" é editável
+     * (tem name), então o valor é lido dele a cada recálculo.
+     * Na NF-e o valor é fixo e vem do data-total-cents.
+     */
+    function getDocumentTotalCents() {
+
+        if (
+            totalValueInput
+            &&
+            totalValueInput.name === 'total_value'
+        ) {
+            return parseMoneyToCents(
+                totalValueInput.value
+            );
+        }
+
+        return Number(
             form.dataset.totalCents
             ?? 0
         );
+    }
+
+
+    /*
+     * Origem do lançamento manual.
+     *
+     * Obrigação financeira: não tem tipo nem data do documento
+     * (a data é a da compra) e só aceita fornecedores do tipo
+     * Obrigação Financeira. A regra de verdade está no servidor;
+     * aqui só deixamos a tela coerente.
+     *
+     * Fica antes do "return" do FB: vale também para lançamento FB.
+     */
+    const entryTypeSelect =
+        document.getElementById(
+            'financial_entry_type'
+        );
+
+    const supplierSelect =
+        document.getElementById(
+            'adms_daman_supplier_id'
+        );
+
+
+    function applyEntryType() {
+
+        if (!entryTypeSelect) {
+            return;
+        }
+
+        const isObligation =
+            entryTypeSelect.value === 'financial_obligation';
+
+        form.querySelectorAll('.js-purchase-only')
+            .forEach(element => element.classList.toggle('d-none', isObligation));
+
+        form.querySelectorAll('.js-obligation-only')
+            .forEach(element => element.classList.toggle('d-none', !isObligation));
+
+        if (!supplierSelect) {
+            return;
+        }
+
+        Array.from(supplierSelect.options).forEach(option => {
+
+            if (!option.value) {
+                return;
+            }
+
+            const allowed =
+                !isObligation
+                || option.dataset.obligation === '1';
+
+            option.disabled = !allowed;
+            option.hidden = !allowed;
+        });
+
+        // Fornecedor que não serve para a origem escolhida: limpa a seleção
+        const selected =
+            supplierSelect.options[supplierSelect.selectedIndex];
+
+        if (selected && selected.disabled) {
+            supplierSelect.value = '';
+        }
+    }
+
+
+    if (entryTypeSelect) {
+
+        entryTypeSelect.addEventListener(
+            'change',
+            applyEntryType
+        );
+
+        applyEntryType();
+    }
 
 
     /*
@@ -498,6 +603,19 @@
             getCards();
 
 
+        const documentTotalCents =
+            getDocumentTotalCents();
+
+
+        if (documentTotalElement) {
+
+            documentTotalElement.textContent =
+                formatMoney(
+                    documentTotalCents
+                );
+        }
+
+
         let totalCents =
             0;
 
@@ -804,6 +922,23 @@
         addButton.addEventListener(
             'click',
             createNewCard
+        );
+    }
+
+
+    /*
+     * Valor total alterado (lançamento manual):
+     * refazer a conta das parcelas.
+     */
+    if (
+        totalValueInput
+        &&
+        totalValueInput.name === 'total_value'
+    ) {
+
+        totalValueInput.addEventListener(
+            'input',
+            recalculate
         );
     }
 

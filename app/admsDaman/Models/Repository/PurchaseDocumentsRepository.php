@@ -1292,6 +1292,7 @@ class PurchaseDocumentsRepository extends DbConnection
                 pd.id,
                 pd.adms_daman_nfe_id,
                 pd.financial_entry_type,
+                pd.adms_daman_supplier_id,
                 pd.adms_daman_project_id,
                 pd.adms_daman_user_id,
                 pd.adms_daman_payment_method_id,
@@ -3917,6 +3918,123 @@ class PurchaseDocumentsRepository extends DbConnection
                 ]
             );
 
+
+            throw $err;
+        }
+    }
+
+
+    /**
+     * Atualizar os dados do documento de um lançamento MANUAL
+     * (compra avulsa ou obrigação financeira).
+     *
+     * Lançamentos de NF-e nunca passam por aqui: os dados deles vêm da
+     * nota. A decisão de quem pode ser alterado fica no
+     * PurchaseDocumentService::updatePurchaseDocument().
+     */
+    public function updateManualDocumentData(
+        int $purchaseDocumentId,
+        array $data
+    ): bool {
+
+        try {
+
+            $sql = "
+                UPDATE
+                    adms_daman_purchase_documents
+                SET
+                    financial_entry_type = :financial_entry_type,
+                    adms_daman_supplier_id = :supplier_id,
+                    document_type = :document_type,
+                    document_number = :document_number,
+                    document_date = :document_date,
+                    total_value = :total_value,
+                    adms_daman_payment_method_id = :payment_method_id,
+                    updated_at = NOW()
+                WHERE
+                    id = :purchase_document_id
+                    AND adms_daman_nfe_id IS NULL
+            ";
+
+            $stmt =
+                $this->getConnection()->prepare($sql);
+
+            $stmt->bindValue(':financial_entry_type', (string) $data['financial_entry_type'], PDO::PARAM_STR);
+            $stmt->bindValue(':supplier_id', (int) $data['adms_daman_supplier_id'], PDO::PARAM_INT);
+            $stmt->bindValue(':total_value', (string) $data['total_value'], PDO::PARAM_STR);
+            $stmt->bindValue(':purchase_document_id', $purchaseDocumentId, PDO::PARAM_INT);
+
+            // Campos opcionais: gravar NULL quando vierem vazios
+            foreach (['document_type', 'document_number', 'document_date'] as $field) {
+                $value = $data[$field] ?? null;
+
+                $stmt->bindValue(
+                    ':' . $field,
+                    $value === null || $value === '' ? null : (string) $value,
+                    $value === null || $value === '' ? PDO::PARAM_NULL : PDO::PARAM_STR
+                );
+            }
+
+            $paymentMethodId = (int) ($data['adms_daman_payment_method_id'] ?? 0);
+
+            $stmt->bindValue(
+                ':payment_method_id',
+                $paymentMethodId > 0 ? $paymentMethodId : null,
+                $paymentMethodId > 0 ? PDO::PARAM_INT : PDO::PARAM_NULL
+            );
+
+            return $stmt->execute();
+
+        } catch (PDOException $err) {
+
+            GenerateLog::generateLog(
+                'error',
+                'Erro ao atualizar os dados do documento do lançamento manual.',
+                [
+                    'purchase_document_id' => $purchaseDocumentId,
+                    'error' => $err->getMessage(),
+                ]
+            );
+
+            throw $err;
+        }
+    }
+
+
+    /**
+     * Atualizar a obra principal do lançamento
+     * (a primeira obra do rateio).
+     */
+    public function updateMainProject(
+        int $purchaseDocumentId,
+        int $projectId
+    ): bool {
+
+        try {
+
+            $stmt =
+                $this->getConnection()->prepare(
+                    'UPDATE adms_daman_purchase_documents
+                     SET adms_daman_project_id = :project_id, updated_at = NOW()
+                     WHERE id = :purchase_document_id'
+                );
+
+            $stmt->bindValue(':project_id', $projectId, PDO::PARAM_INT);
+            $stmt->bindValue(':purchase_document_id', $purchaseDocumentId, PDO::PARAM_INT);
+
+            return $stmt->execute();
+
+        } catch (PDOException $err) {
+
+            GenerateLog::generateLog(
+                'error',
+                'Erro ao atualizar a obra principal do lançamento.',
+                [
+                    'purchase_document_id' => $purchaseDocumentId,
+                    'project_id' => $projectId,
+                    'error' => $err->getMessage(),
+                ]
+            );
 
             throw $err;
         }

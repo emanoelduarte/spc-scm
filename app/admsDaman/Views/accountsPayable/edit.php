@@ -45,11 +45,196 @@ $hasFinancialMovement =
         $this->data['hasFinancialMovement']
     );
 
-$isManual =
-    (
+$documentOrigin =
+    (string) (
         $purchaseDocument['document_origin']
         ?? ''
-    ) === 'MANUAL';
+    );
+
+/*
+ * Lançamento manual (compra avulsa ou obrigação financeira):
+ * os dados do documento podem ser editados.
+ * NF-e e renegociação: só o rateio.
+ */
+$canEditDocumentData =
+    !empty($this->data['canEditDocumentData']);
+
+$originLabels = [
+    'MANUAL' => 'Compra avulsa',
+    'FINANCIAL_OBLIGATION' => 'Obrigação financeira',
+    'RENEGOTIATION' => 'Renegociação',
+    'NFE' => 'NF-e',
+];
+
+$projects =
+    $this->data['getAllProjectsSelectActive']
+    ?? [];
+
+$suppliers =
+    $this->data['getAllSuppliersSelect']
+    ?? [];
+
+$obligationSupplierIds =
+    $this->data['obligationSupplierIds']
+    ?? [];
+
+$paymentMethods =
+    $this->data['getAllPaymentSelect']
+    ?? [];
+
+$documentTypes = [
+    'CUPOM' => 'Cupom Fiscal',
+    'RECIBO' => 'Recibo',
+    'NOTA' => 'Nota Fiscal',
+    'OUTRO' => 'Outro',
+    'SEM_DOCUMENTO' => 'Sem Documento',
+];
+
+/*
+ * Valores atuais dos campos do documento
+ * (após erro de validação, mantém o que foi digitado).
+ */
+$currentEntryType =
+    (string) (
+        $form['financial_entry_type']
+        ?? $purchaseDocument['financial_entry_type']
+        ?? 'purchase'
+    );
+
+$currentSupplierId =
+    (int) (
+        $form['adms_daman_supplier_id']
+        ?? $purchaseDocument['adms_daman_supplier_id']
+        ?? 0
+    );
+
+$currentDocumentType =
+    (string) (
+        $form['document_type']
+        ?? $purchaseDocument['document_type']
+        ?? ''
+    );
+
+$currentDocumentNumber =
+    (string) (
+        $form['document_number']
+        ?? $purchaseDocument['document_number']
+        ?? ''
+    );
+
+$currentDocumentDate =
+    (string) (
+        $form['document_date']
+        ?? $purchaseDocument['document_date']
+        ?? ''
+    );
+
+$currentPaymentMethodId =
+    (int) (
+        $form['adms_daman_payment_method_id']
+        ?? $purchaseDocument['adms_daman_payment_method_id']
+        ?? 0
+    );
+
+$currentTotalValue =
+    (string) (
+        $form['total_value']
+        ?? number_format(
+            (float) ($purchaseDocument['total_value'] ?? 0),
+            2,
+            ',',
+            '.'
+        )
+    );
+
+
+/*
+ * ============================================================
+ * RATEIO
+ * ============================================================
+ *
+ * A obra principal é sempre a primeira linha do rateio
+ * (o JS de rateio usa o select "Obra" como primeira linha).
+ */
+$currentProjectId =
+    (int) (
+        $form['adms_daman_project_id']
+        ?? $purchaseDocument['adms_daman_project_id']
+        ?? 0
+    );
+
+if ($hasPost) {
+
+    $hasProration =
+        !empty($form['has_proration']);
+
+    $allocationsForJs =
+        is_array($form['allocations'] ?? null)
+            ? array_values($form['allocations'])
+            : [];
+
+} else {
+
+    $hasProration =
+        count($allocations) > 1;
+
+    // Obra principal primeiro, depois as demais na ordem gravada
+    usort(
+        $allocations,
+        static fn (array $a, array $b): int =>
+            ((int) $b['adms_daman_project_id'] === $currentProjectId)
+            <=> ((int) $a['adms_daman_project_id'] === $currentProjectId)
+    );
+
+    $allocationsForJs =
+        $hasProration
+            ? array_map(
+                static fn (array $allocation): array => [
+                    'adms_daman_project_id' => (int) $allocation['adms_daman_project_id'],
+                    'allocated_amount' => number_format((float) $allocation['allocated_amount'], 2, ',', '.'),
+                    'observation' => (string) ($allocation['observation'] ?? ''),
+                ],
+                $allocations
+            )
+            : [];
+}
+
+/*
+ * Obras do rateio atual que foram desativadas continuam na lista,
+ * para não sumirem da tela.
+ */
+$activeProjectIds =
+    array_map(
+        'intval',
+        array_column($projects, 'id')
+    );
+
+foreach ($allocations as $allocation) {
+
+    $allocationProjectId =
+        (int) ($allocation['adms_daman_project_id'] ?? 0);
+
+    if (
+        $allocationProjectId > 0
+        &&
+        !in_array($allocationProjectId, $activeProjectIds, true)
+    ) {
+        $projects[] = [
+            'id' => $allocationProjectId,
+            'name' => ($allocation['project_name'] ?? 'Obra') . ' (inativa)',
+        ];
+
+        $activeProjectIds[] = $allocationProjectId;
+    }
+}
+
+$jsonFlags =
+    JSON_UNESCAPED_UNICODE
+    | JSON_UNESCAPED_SLASHES
+    | JSON_HEX_TAG
+    | JSON_HEX_AMP
+    | JSON_HEX_APOS
+    | JSON_HEX_QUOT;
 
 
 $currentBuyerId =
@@ -686,89 +871,173 @@ foreach ($postedNewItems as $postedNewItem) {
                 <div class="row g-3">
 
 
-                    <div class="col-md-2">
+                    <?php if ($canEditDocumentData): ?>
 
-                        <label class="form-label text-muted">
-                            Origem
-                        </label>
+                        <!-- Lançamento manual: dados do documento editáveis -->
+                        <div class="col-xl-3 col-md-6">
+                            <label for="financial_entry_type" class="form-label">
+                                Origem <span class="text-danger">*</span>
+                            </label>
+                            <select name="financial_entry_type" id="financial_entry_type" class="form-select">
+                                <option value="purchase" <?= $currentEntryType === 'purchase' ? 'selected' : ''; ?>>
+                                    Compra avulsa
+                                </option>
+                                <option value="financial_obligation" <?= $currentEntryType === 'financial_obligation' ? 'selected' : ''; ?>>
+                                    Obrigação financeira
+                                </option>
+                            </select>
+                        </div>
 
-                        <input
-                            type="text"
-                            class="form-control"
-                            value="<?= $isManual
-                                        ? 'Compra Manual'
-                                        : 'NF-e'; ?>"
-                            readonly>
+                        <div class="col-xl-3 col-md-6 js-purchase-only">
+                            <label for="document_type" class="form-label">
+                                Tipo do Documento
+                            </label>
+                            <select name="document_type" id="document_type" class="form-select">
+                                <option value="">Selecione</option>
+                                <?php foreach ($documentTypes as $value => $label): ?>
+                                    <option value="<?= $value; ?>" <?= $currentDocumentType === $value ? 'selected' : ''; ?>>
+                                        <?= $label; ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
 
-                    </div>
+                        <div class="col-xl-3 col-md-6">
+                            <label for="document_number" class="form-label">
+                                <span class="js-purchase-only">Número do Documento</span>
+                                <span class="js-obligation-only">Número / Referência <span class="text-danger">*</span></span>
+                            </label>
+                            <input type="text" name="document_number" id="document_number" class="form-control"
+                                maxlength="60" placeholder="Ex: 001234"
+                                value="<?= htmlspecialchars($currentDocumentNumber); ?>">
+                        </div>
 
+                        <div class="col-xl-3 col-md-6 js-purchase-only">
+                            <label for="document_date" class="form-label">
+                                Data do Documento
+                            </label>
+                            <input type="date" name="document_date" id="document_date" class="form-control"
+                                value="<?= htmlspecialchars($currentDocumentDate); ?>">
+                        </div>
 
-                    <div class="col-md-3">
+                        <div class="col-xl-6 col-md-6">
+                            <label for="adms_daman_supplier_id" class="form-label">
+                                Fornecedor <span class="text-danger">*</span>
+                            </label>
+                            <select name="adms_daman_supplier_id" id="adms_daman_supplier_id" class="form-select">
+                                <option value="">Selecione</option>
+                                <?php foreach ($suppliers as $supplier): ?>
+                                    <?php $supplierOptionId = (int) ($supplier['id'] ?? 0); ?>
+                                    <option value="<?= $supplierOptionId; ?>"
+                                        data-obligation="<?= in_array($supplierOptionId, $obligationSupplierIds, true) ? '1' : '0'; ?>"
+                                        <?= $supplierOptionId === $currentSupplierId ? 'selected' : ''; ?>>
+                                        <?= htmlspecialchars($supplier['legal_name'] ?? ''); ?>
+                                        <?php if (!empty($supplier['cnpj'])): ?>
+                                            - <?= htmlspecialchars($supplier['cnpj']); ?>
+                                        <?php endif; ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                            <div class="form-text js-obligation-only">
+                                Na obrigação financeira aparecem só fornecedores do tipo Obrigação Financeira.
+                            </div>
+                        </div>
 
-                        <label class="form-label text-muted">
-                            Documento
-                        </label>
+                        <div class="col-xl-3 col-md-6">
+                            <label for="total_value" class="form-label">
+                                Valor Total <span class="text-danger">*</span>
+                            </label>
+                            <div class="input-group">
+                                <span class="input-group-text">R$</span>
+                                <input type="text" name="total_value" id="total_value" class="form-control fw-bold"
+                                    inputmode="decimal" placeholder="0,00"
+                                    value="<?= htmlspecialchars($currentTotalValue); ?>">
+                            </div>
+                            <?php if ($hasFinancialMovement): ?>
+                                <div class="form-text">
+                                    Parcelas pagas não mudam: a diferença vai para as parcelas em aberto.
+                                </div>
+                            <?php endif; ?>
+                        </div>
 
-                        <input
-                            type="text"
-                            class="form-control"
-                            value="<?= htmlspecialchars(
-                                        trim(
-                                            (string) (
-                                                $purchaseDocument['document_type']
-                                                ?? ''
-                                            )
-                                            . ' '
-                                            . (
-                                                $purchaseDocument['document_number']
-                                                ?? ''
-                                            )
-                                        )
-                                    ); ?>"
-                            readonly>
+                        <div class="col-xl-3 col-md-6">
+                            <label for="adms_daman_payment_method_id" class="form-label">
+                                Condição de Pagamento
+                                <?php if (!$isPaymentSchedulePending): ?>
+                                    <span class="text-danger">*</span>
+                                <?php endif; ?>
+                            </label>
+                            <select name="adms_daman_payment_method_id" id="adms_daman_payment_method_id" class="form-select">
+                                <option value=""><?= $isPaymentSchedulePending ? 'FB - Falta boleto' : 'Selecione'; ?></option>
+                                <?php foreach ($paymentMethods as $paymentMethod): ?>
+                                    <option value="<?= (int) $paymentMethod['id']; ?>"
+                                        <?= (int) $paymentMethod['id'] === $currentPaymentMethodId ? 'selected' : ''; ?>>
+                                        <?= htmlspecialchars($paymentMethod['name'] ?? ''); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
 
-                    </div>
+                    <?php else: ?>
 
+                        <!-- NF-e / renegociação: dados do documento vêm da nota e não mudam -->
+                        <div class="col-md-2">
+                            <label class="form-label text-muted">
+                                Origem
+                            </label>
+                            <input type="text" class="form-control" readonly
+                                value="<?= htmlspecialchars($originLabels[$documentOrigin] ?? $documentOrigin); ?>">
+                        </div>
 
-                    <div class="col-md-4">
+                        <div class="col-md-3">
+                            <label class="form-label text-muted">
+                                Documento
+                            </label>
+                            <input type="text" class="form-control" readonly
+                                value="<?= htmlspecialchars(trim(
+                                    (string) ($purchaseDocument['document_type'] ?? '')
+                                    . ' '
+                                    . ($purchaseDocument['document_number'] ?? '')
+                                )); ?>">
+                        </div>
 
-                        <label class="form-label text-muted">
-                            Fornecedor
-                        </label>
+                        <div class="col-md-4">
+                            <label class="form-label text-muted">
+                                Fornecedor
+                            </label>
+                            <input type="text" class="form-control" readonly
+                                value="<?= htmlspecialchars(
+                                    $purchaseDocument['supplier_name']
+                                    ?? $purchaseDocument['issuer_name']
+                                    ?? '-'
+                                ); ?>">
+                        </div>
 
-                        <input
-                            type="text"
-                            class="form-control"
-                            value="<?= htmlspecialchars(
-                                        $purchaseDocument['supplier_name']
-                                        ?? $purchaseDocument['issuer_name']
-                                        ?? '-'
-                                    ); ?>"
-                            readonly>
+                        <div class="col-md-3">
+                            <label class="form-label text-muted">
+                                Valor Total
+                            </label>
+                            <!-- id="total_value" sem name: o rateio lê o valor daqui; o servidor não usa -->
+                            <div class="input-group">
+                                <span class="input-group-text">R$</span>
+                                <input type="text" class="form-control fw-bold" readonly
+                                    id="total_value"
+                                    value="<?= number_format($totalValue, 2, ',', '.'); ?>">
+                            </div>
+                        </div>
 
-                    </div>
+                        <div class="col-md-5">
+                            <label class="form-label text-muted">
+                                Condição de Pagamento
+                            </label>
+                            <input type="text" class="form-control" readonly
+                                value="<?= htmlspecialchars(
+                                    $purchaseDocument['payment_method_name']
+                                    ?? ($isPaymentSchedulePending ? 'FB - Falta boleto' : '-')
+                                ); ?>">
+                        </div>
 
-
-                    <div class="col-md-3">
-
-                        <label class="form-label text-muted">
-                            Valor Total
-                        </label>
-
-                        <input
-                            type="text"
-                            class="form-control fw-bold"
-                            value="R$ <?= number_format(
-                                            $totalValue,
-                                            2,
-                                            ',',
-                                            '.'
-                                        ); ?>"
-                            readonly>
-
-                    </div>
-
-
+                    <?php endif; ?>
                     <div class="col-md-4">
 
                         <label
@@ -863,28 +1132,6 @@ foreach ($postedNewItems as $postedNewItem) {
                     </div>
 
 
-                    <div class="col-md-5">
-
-                        <label class="form-label text-muted">
-                            Condição de Pagamento
-                        </label>
-
-                        <input
-                            type="text"
-                            class="form-control"
-                            value="<?= htmlspecialchars(
-                                        $purchaseDocument['payment_method_name']
-                                        ?? (
-                                            $isPaymentSchedulePending
-                                                ? 'FB - Falta boleto'
-                                                : '-'
-                                        )
-                                    ); ?>"
-                            readonly>
-
-                    </div>
-
-
                     <div class="col-12">
 
                         <label
@@ -913,148 +1160,106 @@ foreach ($postedNewItems as $postedNewItem) {
 
 
         <!-- ================================================== -->
-        <!-- RATEIO                                             -->
+        <!-- OBRA E RATEIO                                      -->
         <!-- ================================================== -->
+        <!--
+            Mesmos IDs da tela de lançamento manual: o mesmo JS
+            (purchase_document_allocations.js) monta as linhas do rateio.
+        -->
+        <input type="hidden" name="allocations_editor" value="1">
 
         <div class="card mb-4 border-light shadow">
 
             <div class="card-header hstack gap-2">
-
                 <span>
-
                     <i class="fa-solid fa-code-branch me-2"></i>
-
                     <strong>
-                        Rateio entre Obras
+                        Obra e Rateio
                     </strong>
-
                 </span>
-
-
-                <span class="ms-auto">
-
-                    <span class="badge bg-warning text-dark">
-
-                        <i class="fa-solid fa-lock me-1"></i>
-
-                        Não editável
-
-                    </span>
-
-                </span>
-
             </div>
-
 
             <div class="card-body">
 
-                <?php if (!empty($allocations)): ?>
+                <div class="row g-3">
 
-                    <div class="table-responsive">
+                    <div class="col-xl-4 col-md-6">
+                        <label for="adms_daman_project_id" class="form-label">
+                            Obra <span class="text-danger">*</span>
+                        </label>
+                        <select name="adms_daman_project_id" id="adms_daman_project_id" class="form-select">
+                            <option value="">Selecione</option>
+                            <?php foreach ($projects as $project): ?>
+                                <option value="<?= (int) $project['id']; ?>"
+                                    <?= (int) $project['id'] === $currentProjectId ? 'selected' : ''; ?>>
+                                    <?= htmlspecialchars($project['name'] ?? ''); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
 
-                        <table
-                            class="table table-sm align-middle mb-0">
-
-                            <thead>
-
-                                <tr>
-
-                                    <th>
-                                        Obra
-                                    </th>
-
-                                    <th class="text-end">
-                                        Valor
-                                    </th>
-
-                                </tr>
-
-                            </thead>
-
-
-                            <tbody>
-
-                                <?php foreach (
-                                    $allocations
-                                    as $allocation
-                                ): ?>
-
-                                    <tr>
-
-                                        <td>
-
-                                            <?= htmlspecialchars(
-                                                $allocation['project_name']
-                                                ?? '-'
-                                            ); ?>
-
-                                        </td>
-
-                                        <td class="text-end">
-
-                                            R$
-                                            <?= number_format(
-                                                (float) (
-                                                    $allocation['allocated_amount']
-                                                    ?? 0
-                                                ),
-                                                2,
-                                                ',',
-                                                '.'
-                                            ); ?>
-
-                                        </td>
-
-                                    </tr>
-
-                                <?php endforeach; ?>
-
-                            </tbody>
-
-                        </table>
-
+                        <div class="form-check mt-2">
+                            <input type="checkbox" class="form-check-input"
+                                name="has_proration" id="has_proration" value="1"
+                                <?= $hasProration ? 'checked' : ''; ?>>
+                            <label class="form-check-label" for="has_proration">
+                                Existe rateio entre obras
+                            </label>
+                        </div>
                     </div>
 
-                <?php else: ?>
+                    <div id="purchaseAllocationSection" class="col-12 <?= $hasProration ? '' : 'd-none'; ?>">
+                        <div class="border rounded p-3">
 
-                    <div class="text-muted">
-                        Nenhum rateio encontrado para este lançamento.
-                    </div>
+                            <div class="d-flex flex-column flex-md-row align-items-md-center gap-2 mb-3">
+                                <div>
+                                    <div class="fw-semibold">
+                                        <i class="fa-solid fa-code-branch me-1"></i>
+                                        Rateio entre obras
+                                    </div>
+                                    <div class="small text-muted">
+                                        A primeira linha é a obra selecionada acima.
+                                        A soma precisa fechar com o valor total.
+                                    </div>
+                                </div>
 
-                <?php endif; ?>
+                                <button type="button" id="btnAddPurchaseAllocation"
+                                    class="btn btn-outline-primary btn-sm ms-md-auto">
+                                    <i class="fa-solid fa-plus me-1"></i>
+                                    Adicionar obra
+                                </button>
+                            </div>
 
+                            <!-- Linhas montadas pelo JavaScript -->
+                            <div id="purchaseAllocationRows" class="d-flex flex-column gap-2"></div>
 
-                <div class="alert alert-warning mt-3 mb-0">
+                            <hr class="my-3">
 
-                    <div class="d-flex gap-2">
-
-                        <i class="fa-solid fa-lock mt-1"></i>
-
-                        <div>
-
-                            <strong>
-                                O rateio não pode ser editado.
-                            </strong>
-
-                            <div class="small mt-1">
-
-                                Caso a obra ou o rateio estejam incorretos,
-                                exclua o lançamento e realize um novo cadastro
-                                antes de qualquer movimentação financeira.
-
+                            <div class="row">
+                                <div class="col-md-6 col-lg-5 ms-auto">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <span class="text-muted">Valor do Documento:</span>
+                                        <strong id="purchaseAllocationDocumentTotal">R$ 0,00</strong>
+                                    </div>
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <span class="text-muted">Total Rateado:</span>
+                                        <strong id="purchaseAllocationTotal" class="text-success">R$ 0,00</strong>
+                                    </div>
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <span class="text-muted">Diferença:</span>
+                                        <strong id="purchaseAllocationDifference" class="text-danger">R$ 0,00</strong>
+                                    </div>
+                                </div>
                             </div>
 
                         </div>
-
                     </div>
 
                 </div>
 
             </div>
-
         </div>
 
-
+        <script type="application/json" id="purchaseAllocationsOldData"><?= json_encode($allocationsForJs, $jsonFlags); ?></script>
         <!-- ================================================== -->
         <!-- PARCELAS                                           -->
         <!-- ================================================== -->
@@ -1167,7 +1372,7 @@ foreach ($postedNewItems as $postedNewItem) {
                                     Valor do Documento:
                                 </span>
 
-                                <strong>
+                                <strong id="editInstallmentsDocumentTotal">
 
                                     R$
                                     <?= number_format(

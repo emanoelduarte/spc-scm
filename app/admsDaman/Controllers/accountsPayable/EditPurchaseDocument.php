@@ -4,10 +4,13 @@ namespace App\admsDaman\Controllers\accountsPayable;
 
 use App\admsDaman\Controllers\Services\PageLayoutService;
 use App\admsDaman\Helpers\CSRFHelper;
+use App\admsDaman\Models\Repository\PaymentMethodsRepository;
+use App\admsDaman\Models\Repository\ProjectsRepository;
 use App\admsDaman\Models\Repository\PurchaseDocumentAllocationsRepository;
 use App\admsDaman\Models\Repository\PurchaseDocumentsRepository;
 use App\admsDaman\Models\Repository\PurchaseInstallmentPaymentsRepository;
 use App\admsDaman\Models\Repository\PurchaseInstallmentsRepository;
+use App\admsDaman\Models\Repository\SuppliersRepository;
 use App\admsDaman\Models\Repository\UsersAccessLevelsRepository;
 use App\admsDaman\Models\Services\PurchaseDocumentService;
 use App\admsDaman\Views\Services\LoadViewService;
@@ -385,6 +388,71 @@ class EditPurchaseDocument
             is_array($buyers)
                 ? $buyers
                 : [];
+
+
+        /*
+         * =====================================================
+         * LISTAS PARA OS CAMPOS EDITÁVEIS
+         * =====================================================
+         *
+         * Obras: só as ativas. Se o rateio atual usa uma obra que
+         * foi desativada, a view acrescenta ela na lista para não
+         * sumir da tela (mesmo cuidado já usado com o comprador).
+         */
+        $projects =
+            (new ProjectsRepository())
+                ->getAllProjectsSelectActive();
+
+        $this->data['getAllProjectsSelectActive'] =
+            is_array($projects)
+                ? $projects
+                : [];
+
+
+        /*
+         * Fornecedor e condição de pagamento só são editáveis no
+         * lançamento manual; NF-e e renegociação não precisam deles.
+         */
+        $this->data['canEditDocumentData'] =
+            in_array(
+                $purchaseDocument['document_origin'] ?? '',
+                ['MANUAL', 'FINANCIAL_OBLIGATION'],
+                true
+            );
+
+        if ($this->data['canEditDocumentData']) {
+
+            $suppliers =
+                (new SuppliersRepository())
+                    ->getAllSuppliersSelect();
+
+            $obligationSuppliers =
+                (new SuppliersRepository())
+                    ->getAllSuppliersSelectByType(
+                        SuppliersRepository::TYPE_FINANCIAL_OBLIGATION,
+                        false
+                    );
+
+            $paymentMethods =
+                (new PaymentMethodsRepository())
+                    ->getAllPaymentSelect();
+
+            $this->data['getAllSuppliersSelect'] =
+                is_array($suppliers) ? $suppliers : [];
+
+            // IDs dos fornecedores do tipo Obrigação Financeira (para filtrar a lista na tela)
+            $this->data['obligationSupplierIds'] =
+                array_map(
+                    'intval',
+                    array_column(
+                        is_array($obligationSuppliers) ? $obligationSuppliers : [],
+                        'id'
+                    )
+                );
+
+            $this->data['getAllPaymentSelect'] =
+                is_array($paymentMethods) ? $paymentMethods : [];
+        }
     }
 
 
