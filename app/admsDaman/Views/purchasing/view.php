@@ -58,7 +58,8 @@ $csrf_cancel_token = CSRFHelper::generateCSRFToken('form_cancel_purchasing');
                         class="fa-solid fa-file-pdf"></i> Gerar PDF</a>
                 <?php endif; ?>
 
-                <?php if (in_array("CancelPurchasing", $this->data['buttonPermissions'])): ?>
+                <?php // Compra já cancelada (status 2) não mostra mais o botão de cancelar ?>
+                <?php if (in_array("CancelPurchasing", $this->data['buttonPermissions']) && (int) $purchasing_status_id !== 2): ?>
                 <?php  // Formulário para envio dos dados para deletar Pedido 
                     ?>
                 <form id="formCancel<?= ($this->data['purchasing']['id'] ?? ''); ?>"
@@ -108,7 +109,16 @@ $csrf_cancel_token = CSRFHelper::generateCSRFToken('form_cancel_purchasing');
                     <p><strong>Fornecedor:</strong> <?= $legal_name ?></p>
                     <p><strong>Tipo de Aquisição:</strong> <?= $acquisition_type ?></p>
                     <p><strong>Forma de pagamento:</strong> <?= $payment_method ?></p>
-                    <p><strong>Serviço:</strong> <?= $service ?></p>
+                    <p><strong>Serviço:</strong> <?= htmlspecialchars((string) $service, ENT_QUOTES, 'UTF-8') ?></p>
+                    <?php if (!empty($this->data['signature'])): ?>
+                    <p>
+                        <strong>Assinatura digital:</strong>
+                        <span class="badge text-bg-success"><i class="fa-solid fa-signature"></i> Assinada</span>
+                        por <?= htmlspecialchars((string) $this->data['signature']['certificate_holder'], ENT_QUOTES, 'UTF-8') ?>,
+                        aprovada por <?= htmlspecialchars((string) $this->data['signature']['signed_by_name'], ENT_QUOTES, 'UTF-8') ?>
+                        em <?= date('d/m/Y H:i', strtotime((string) $this->data['signature']['signed_at'])) ?>
+                    </p>
+                    <?php endif; ?>
                 </div>
             </div>
             <?php else: ?>

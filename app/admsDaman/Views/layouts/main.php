@@ -128,6 +128,8 @@
     ?>
     <?php include 'app/admsDaman/Views/partials/seasonal/animations.php'; ?>
 
+    <?php if (defined('SPCSCM_MAINTENANCE_BYPASS')) include 'app/maintenance/badge.php'; ?>
+
 </body>
 
 </html>

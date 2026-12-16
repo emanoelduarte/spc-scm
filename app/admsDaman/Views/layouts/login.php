@@ -143,6 +143,7 @@
         });
     </script>
 
+<?php if (defined('SPCSCM_MAINTENANCE_BYPASS')) include 'app/maintenance/badge.php'; ?>
 </body>
 
 </html>

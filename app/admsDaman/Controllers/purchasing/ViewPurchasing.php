@@ -3,6 +3,7 @@
 namespace App\admsDaman\Controllers\purchasing;
 
 use App\admsDaman\Controllers\Services\PageLayoutService;
+use App\admsDaman\Controllers\Services\PurchaseOrderSignatureService;
 use App\admsDaman\Helpers\GenerateLog;
 use App\admsDaman\Models\Repository\PurchasingRepository;
 use App\admsDaman\Views\Services\LoadViewService;
@@ -51,6 +52,9 @@ class ViewPurchasing
         $this->data['itemsPurchasing'] = $viewItemsPurchasing->getItems((int) $id);
 
         // Configurar os elementos da página
+        // Assinatura digital do PDF da OC (se houver)
+        $this->data['signature'] = (new PurchaseOrderSignatureService())->getSignature((int) $id);
+
         $pageElements = [
             'title_head' => "Visualizar Compra",
             'menu' => "list-purchasings",

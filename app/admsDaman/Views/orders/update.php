@@ -252,7 +252,7 @@ $csrf_token = CSRFHelper::generateCSRFToken('form_update_order');
                             <?php if ($index === 0): ?>
                             <label class="fw-bold">Descrição</label>
                             <?php endif; ?>
-                            <input type="text" class="form-control" name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][description]"
+                            <input type="text" class="form-control" list="order-item-descriptions" autocomplete="off" name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][description]"
                                 value="<?= htmlspecialchars((string) ($item['description'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                         </div>
 
@@ -351,7 +351,7 @@ $csrf_token = CSRFHelper::generateCSRFToken('form_update_order');
                         <input type="hidden" name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][temp_id]" value="<?= uniqid('tmp_', true) ?>">
 
                         <div class="col-lg-6">
-                            <input type="text" class="form-control" name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][description]"
+                            <input type="text" class="form-control" list="order-item-descriptions" autocomplete="off" name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][description]"
                                 value="<?= htmlspecialchars((string) ($item['description'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="Descrição completa...">
                         </div>
 
@@ -388,10 +388,12 @@ $csrf_token = CSRFHelper::generateCSRFToken('form_update_order');
 
                 <?php // Inlcuir resultados das unidade de medida do banco de dados para o js 
                     ?>
-                <div id="units-data" data-units='<?= json_encode($this->data['getAllMeasurementUnitsSelect']) ?>'>
+                <?php include './app/admsDaman/Views/orders/partials/itemDescriptionsDatalist.php'; ?>
+
+                <div id="units-data" data-units="<?= htmlspecialchars(json_encode($this->data['getAllMeasurementUnitsSelect']), ENT_QUOTES, 'UTF-8') ?>">
                 </div>
-                <div id="items-data" data-items='<?= json_encode($this->data['items'] ?? []) ?>'
-                    data-old-items='<?= json_encode($this->data['form']['items'] ?? []) ?>'>
+                <div id="items-data" data-items="<?= htmlspecialchars(json_encode($this->data['items'] ?? []), ENT_QUOTES, 'UTF-8') ?>"
+                    data-old-items="<?= htmlspecialchars(json_encode($this->data['form']['items'] ?? []), ENT_QUOTES, 'UTF-8') ?>">
                 </div>
 
                 <div class="col-lg-12 col-md-12 col-sm-12 text-end">

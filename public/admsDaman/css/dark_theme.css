@@ -977,3 +977,40 @@ body,
         transition: none;
     }
 }
+
+/* ============================================================
+   DESTAQUE DE STATUS EM CARDS (pedidos e compras)
+   ============================================================
+   "html.dark-theme .card" pinta TODAS as bordas do card de cinza
+   (com !important e seletor mais específico), apagando a faixa
+   colorida de status (.highlight-*) na tela de visualizar.
+   Aqui a faixa volta com especificidade maior. Nas tabelas a faixa
+   já aparecia porque o destaque fica na <tr>, que não é .card.
+   ============================================================ */
+
+html.dark-theme .card.highlight-analysis { border-left-color: var(--pd-analysis) !important; }
+html.dark-theme .card.highlight-budget { border-left-color: var(--pd-budget) !important; }
+html.dark-theme .card.highlight-purchased { border-left-color: var(--pd-purchased) !important; }
+html.dark-theme .card.highlight-partial-purchase { border-left-color: var(--pd-partial-purchase) !important; }
+html.dark-theme .card.highlight-delivered { border-left-color: var(--pd-delivered) !important; }
+html.dark-theme .card.highlight-rented { border-left-color: var(--pd-purchased) !important; }
+html.dark-theme .card.highlight-returned { border-left-color: var(--pd-delivered) !important; }
+html.dark-theme .card.highlight-partial-return { border-left-color: var(--pd-partial-purchase) !important; }
+html.dark-theme .card.highlight-canceled { border-left-color: var(--pd-canceled) !important; }
+html.dark-theme .card.highlight-purchasing-purchased { border-left-color: var(--pd-delivered) !important; }
+html.dark-theme .card.highlight-purchasing-canceled { border-left-color: var(--pd-canceled) !important; }
+
+
+/* ============================================================
+   PAGINAÇÃO - PÁGINA ATUAL
+   ============================================================
+   "html.dark-theme .page-link" define o fundo de todos os links,
+   inclusive o da página atual, que ficava igual aos outros.
+   ============================================================ */
+
+html.dark-theme .page-item.active .page-link,
+html.dark-theme .page-link.active {
+    background-color: var(--bs-primary);
+    border-color: var(--bs-primary);
+    color: #fff;
+}

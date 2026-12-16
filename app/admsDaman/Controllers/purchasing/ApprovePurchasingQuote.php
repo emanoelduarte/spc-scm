@@ -2,94 +2,159 @@
 
 namespace App\admsDaman\Controllers\purchasing;
 
+use App\admsDaman\Controllers\Services\OrderPurchaseStatusService;
+use App\admsDaman\Controllers\Services\PurchaseOrderSignatureService;
 use App\admsDaman\Helpers\CSRFHelper;
+use App\admsDaman\Helpers\GenerateLog;
 use App\admsDaman\Helpers\SeasonalAnimation;
+use App\admsDaman\Models\Repository\LoginRepository;
 use App\admsDaman\Models\Repository\OrderCommentsRepository;
-use App\admsDaman\Models\Repository\OrdersRepository;
 use App\admsDaman\Models\Repository\PurchasingQuoteRepository;
 use App\admsDaman\Models\Repository\PurchasingRepository;
+use App\admsDaman\Models\Services\LoginThrottleService;
 
+/**
+ * Aprovar a cotação: vira compra (OC) e o PDF é assinado digitalmente
+ * com o certificado da empresa.
+ *
+ * Quem aprova confirma com a PRÓPRIA senha de acesso ao sistema (não a do
+ * certificado): é o que comprova que é mesmo essa pessoa aprovando, e não
+ * alguém usando o computador dela aberto. Tentativas erradas entram no
+ * mesmo controle do login (LoginThrottleService, ação 'sign_purchasing').
+ */
 class ApprovePurchasingQuote
 {
-    /** @var array|string|null $dados Recebe os dados que devem ser enviados para a VIEW */
-    private array|string|null $data = null;
+    /** @var array $data Dados recebidos/enviados */
+    private array $data = [];
 
-    /**
-     * @var int $id ID da compra pendente
-     */
     private int $idPurchasingQuote;
 
-    public function index(int $idPurchasingQuote)
+    public function index(int|string $idPurchasingQuote): void
     {
-        $this->idPurchasingQuote = $idPurchasingQuote;
+        $this->idPurchasingQuote = (int) $idPurchasingQuote;
+        $this->data['form'] = filter_input_array(INPUT_POST, FILTER_UNSAFE_RAW) ?? [];
 
-        // Receber os dados do formulário de cadastro de pedido
-        $this->data['form'] = filter_input_array(INPUT_POST, FILTER_UNSAFE_RAW);
+        $backToQuote = "Location: {$_ENV['URL_ADM']}view-purchasing-quote/{$this->idPurchasingQuote}";
 
-
-        // Acessa o IF se existir o CSRF e for válido o CSRF
-        if (isset($this->data['form']['csrf_token']) and CSRFHelper::validateCSRFToken('form_aprovation_quote', $this->data['form']['csrf_token'])) {
-            $this->addPurchasing();
-            // var_dump($this->data['form']);
-            // exit;
-        } else {
+        if (!isset($this->data['form']['csrf_token']) || !CSRFHelper::validateCSRFToken('form_aprovation_quote', $this->data['form']['csrf_token'])) {
+            GenerateLog::generateLog("error", "Aprovação de compra com CSRF inválido", ['quote_id' => $this->idPurchasingQuote]);
+            $_SESSION['error'] = "Não foi possível aprovar: a página expirou. Abra a cotação de novo e tente outra vez.";
+            header($backToQuote);
+            return;
         }
+
+        // Só cotação PENDENTE pode ser aprovada (evita OC duplicada por clique duplo ou "voltar")
+        $quote = (new PurchasingQuoteRepository())->getPurchasingQuote($this->idPurchasingQuote);
+
+        if (!$quote) {
+            $_SESSION['error'] = "Cotação não encontrada!";
+            header("Location: {$_ENV['URL_ADM']}list-purchasing-quotes");
+            return;
+        }
+
+        if (($quote['status'] ?? '') !== 'pending') {
+            $_SESSION['error'] = "Esta cotação já foi " . (($quote['status'] ?? '') === 'approved' ? 'aprovada' : 'rejeitada') . ".";
+            header($backToQuote);
+            return;
+        }
+
+        // Confirmação com a senha de quem está aprovando
+        $passwordError = $this->confirmPassword((string) ($this->data['form']['approval_password'] ?? ''));
+
+        if ($passwordError !== null) {
+            $_SESSION['error'] = $passwordError;
+            header($backToQuote);
+            return;
+        }
+
+        $this->addPurchasing($quote);
     }
 
-    private function addPurchasing()
+    /**
+     * Conferir a senha do usuário logado.
+     *
+     * @return string|null Mensagem de erro, ou null se a senha está certa
+     */
+    private function confirmPassword(string $password): ?string
     {
-        // Buscar dados gerais
-        $dataPurchasingQuote = new PurchasingQuoteRepository();
-        $this->data['dataPurchasingQuote'] =
-            $dataPurchasingQuote->getPurchasingQuote((int) $this->idPurchasingQuote);
+        $userId = (int) ($_SESSION['user_id'] ?? 0);
+        $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+        $throttleKey = 'user:' . $userId;
 
-        // Buscar itens
-        $dataPurchasingQuoteItems = new PurchasingQuoteRepository();
-        $this->data['items'] =
-            $dataPurchasingQuoteItems->getItemsQuote((int) $this->idPurchasingQuote);
+        $throttle = new LoginThrottleService('sign_purchasing');
+        $status = $throttle->check($throttleKey, $ip);
 
-        // Montar form
-        $this->data['form'] = array_merge(
-            $this->data['form'],
-            $this->data['dataPurchasingQuote']
-        );
-
-        // Adicionar items dentro da chave "items"
-        $this->data['form']['items'] = $this->data['items'];
-
-        $dataPurchasingQuoteStatus = new PurchasingQuoteRepository();
-        $dataPurchasingQuoteStatus->updateStatusPurchasingQuote($this->data['form']);
-
-        // Instanciar o Repository para cadastrar o Compra
-        $generatePurchasing = new PurchasingRepository();
-        $result = $generatePurchasing->generatePurchasing($this->data['form']);
-
-        // Acesso o IF se o repository retornou true
-        if ($result) {
-            // Atualizar Status do pedido
-            $changeStatus = new OrdersRepository();
-            $changeStatus->updateAutomaticOrderStatus($this->data['form']['adms_daman_order_id']);
-
-            // Criar comentário com a data da compra relacionada ao pedido
-            $createComment = new OrderCommentsRepository();
-            $createComment->createAutomaticOrderPurchased($this->data['form']);
-
-            // Criar a mensagem de sucesso ao cadastrar/autorizar
-            $_SESSION['success'] = "Compra autorizada com sucesso!";
-
-            // No período de Natal, a próxima página solta confete
-            SeasonalAnimation::celebrateApproval();
-
-            // Redirecionar o usuário para a página de visualizar a compra recem criada
-            header("Location: {$_ENV['URL_ADM']}view-purchasing/$result");
-
-            return;
-        } else {
-            // Criar a mensagem de erro ao tentar cadastrar
-            $this->data['errors'][] = "Compra não cadastrada!";
-
-            // Chamar o método carregar a view
-            header("Location: {$_ENV['URL_ADM']}view-purchasing-quote/{$this->idPurchasingQuote}");
+        if ($status['blocked']) {
+            return "Muitas tentativas com senha errada. Tente de novo em {$status['minutes']} minuto(s).";
         }
+
+        if ($password === '') {
+            return "Informe a sua senha para aprovar e assinar a compra.";
+        }
+
+        $hash = (new LoginRepository())->getPasswordHashById($userId);
+
+        if ($hash === null || !password_verify($password, $hash)) {
+
+            $throttle->registerFailure($throttleKey, $ip);
+
+            GenerateLog::generateLog("warning", "Senha errada ao aprovar compra", [
+                'user_id' => $userId,
+                'quote_id' => $this->idPurchasingQuote,
+                'ip' => $ip,
+            ]);
+
+            return "Senha incorreta. A compra não foi aprovada.";
+        }
+
+        $throttle->clear($throttleKey);
+
+        return null;
+    }
+
+    private function addPurchasing(array $quote): void
+    {
+        $userId = (int) $_SESSION['user_id'];
+        $userName = (string) ($_SESSION['user_name'] ?? '');
+
+        // Dados da cotação + itens
+        $this->data['form'] = array_merge($this->data['form'], $quote);
+        $this->data['form']['items'] = (new PurchasingQuoteRepository())->getItemsQuote($this->idPurchasingQuote);
+
+        // Quem aprovou: sempre o usuário logado (antes vinha de um campo oculto do formulário)
+        $this->data['form']['approveUser'] = $userId;
+
+        unset($this->data['form']['approval_password']);
+
+        (new PurchasingQuoteRepository())->updateStatusPurchasingQuote($this->data['form']);
+
+        $result = (new PurchasingRepository())->generatePurchasing($this->data['form']);
+
+        if (!$result) {
+            $_SESSION['error'] = "Compra não cadastrada!";
+            header("Location: {$_ENV['URL_ADM']}view-purchasing-quote/{$this->idPurchasingQuote}");
+            return;
+        }
+
+        // Status do pedido conforme os itens já comprados: todos -> COMPRADO; parte -> COMPRA PARCIAL
+        (new OrderPurchaseStatusService())->recalculate((int) $this->data['form']['adms_daman_order_id'], true);
+
+        // Comentário no pedido com a data da compra
+        (new OrderCommentsRepository())->createAutomaticOrderPurchased($this->data['form']);
+
+        // Assinar o PDF da OC (falha aqui não desfaz a aprovação: avisa e segue)
+        $signature = (new PurchaseOrderSignatureService())->signAndStore((int) $result, $userId, $userName);
+
+        if ($signature['success']) {
+            $_SESSION['success'] = "Compra autorizada e PDF assinado digitalmente!";
+        } else {
+            $_SESSION['success'] = "Compra autorizada com sucesso!";
+            $_SESSION['warning'] = "O PDF da OC não foi assinado: " . $signature['message'];
+        }
+
+        // No período de Natal, a próxima página solta confete
+        SeasonalAnimation::celebrateApproval();
+
+        header("Location: {$_ENV['URL_ADM']}view-purchasing/{$result}");
     }
 }

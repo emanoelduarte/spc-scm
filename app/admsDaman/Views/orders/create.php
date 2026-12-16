@@ -40,15 +40,21 @@ use App\admsDaman\Helpers\CSRFHelper;
             include './app/admsDaman/Views/partials/alerts.php';
             ?>
 
-            <form action="" method="POST" class="row g-3">
+            <form action="" method="POST" class="row g-3" id="form-create-order">
                 <input type="hidden" name="csrf_token"
                     value="<?php echo CSRFHelper::generateCSRFToken('form_create_order'); ?>" id="">
 
                 <div class="col-lg-2 col-md-6 col-sm-12">
                     <label for="expected_receipt_date" class="form-label">Prev. Recebimento </label>
-                    <input type="date" class="form-control" id="expected_receipt_date" name="expected_receipt_date"
+                    <input type="text" class="form-control" id="expected_receipt_date" name="expected_receipt_date" autocomplete="off"
                         value="<?= htmlspecialchars((string) ($this->data['form']['expected_receipt_date'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="dd/mm/yyyy">
 
+                    <?php
+                    // type="text" e não "date": o campo recebe a data em dd/mm/aaaa ao voltar
+                    // do "Colar lista", do "Copiar" ou de um erro de validação, e um
+                    // type="date" descarta qualquer valor fora do formato aaaa-mm-dd.
+                    // O calendário continua sendo o do Flatpickr.
+                    ?>
                     <script>
                     flatpickr("#expected_receipt_date", {
                         dateFormat: "d/m/Y",
@@ -164,6 +170,20 @@ use App\admsDaman\Helpers\CSRFHelper;
 
                 <hr>
 
+                <div class="col-12 d-flex flex-wrap align-items-center gap-2 mb-n2">
+                    <span class="fw-semibold">Itens do pedido</span>
+                    <span class="ms-auto d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-outline-info btn-sm" data-bs-toggle="modal"
+                            data-bs-target="#copyOrderModal">
+                            <i class="fa-solid fa-copy"></i> Copiar de pedido anterior
+                        </button>
+                        <button type="button" class="btn btn-outline-info btn-sm" data-bs-toggle="modal"
+                            data-bs-target="#pasteListModal">
+                            <i class="fa-solid fa-paste"></i> Colar lista
+                        </button>
+                    </span>
+                </div>
+
                 <div id="items-container" class="row g-3">
 
                     <?php
@@ -173,22 +193,28 @@ use App\admsDaman\Helpers\CSRFHelper;
                         foreach ($items as $index => $item):
                     ?>
 
+                    <?php
+                            // Linha vinda da lista colada que ficou incompleta: destacar para conferir
+                            $needsReview = !empty($item['review']);
+                            $reviewQty = $needsReview && trim((string) ($item['quantity'] ?? '')) === '' ? ' border-warning' : '';
+                            $reviewUnit = $needsReview && empty($item['adms_daman_measurement_units_id']) ? ' border-warning' : '';
+                            ?>
                     <div class="row g-1 item-group mb-2 mt-n1">
 
                         <div class="col-lg-6 col-md-6 col-sm-12">
-                            <input type="text" class="form-control" name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][description]"
+                            <input type="text" class="form-control" list="order-item-descriptions" autocomplete="off" name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][description]"
                                 value="<?= htmlspecialchars((string) ($item['description'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="Descrição completa...">
                         </div>
 
                         <div class="col-lg-3 col-md-3 col-sm-12">
-                            <input type="text" class="form-control" name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][quantity]"
+                            <input type="text" class="form-control<?= $reviewQty ?>" name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][quantity]"
                                 value="<?= htmlspecialchars((string) ($item['quantity'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" placeholder="Qtd">
                         </div>
 
                         <div class="col-lg-3 col-md-3 col-sm-12">
                             <div class="d-flex">
 
-                                <select name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][adms_daman_measurement_units_id]" class="form-select"
+                                <select name="items[<?= htmlspecialchars((string) ($index ?? ''), ENT_QUOTES, 'UTF-8') ?>][adms_daman_measurement_units_id]" class="form-select<?= $reviewUnit ?>"
                                     id="adms_daman_measurement_units_id">
                                     <option value="" selected>Selecione</option>
 
@@ -219,6 +245,9 @@ use App\admsDaman\Helpers\CSRFHelper;
                                 <button type="button" class="btn btn-danger btn-remove">-</button>
                                 <?php endif; ?>
                             </div>
+                            <?php if (!empty($item['unit_hint'])): ?>
+                            <small class="text-warning">Unidade lida: "<?= htmlspecialchars((string) $item['unit_hint'], ENT_QUOTES, 'UTF-8') ?>" (não cadastrada). Escolha a unidade.</small>
+                            <?php endif; ?>
                         </div>
 
                     </div>
@@ -232,7 +261,7 @@ use App\admsDaman\Helpers\CSRFHelper;
                     <div class="row g-1 item-group mb-2 mt-n1">
 
                         <div class="col-lg-6">
-                            <input type="text" name="items[0][description]" class="form-control"
+                            <input type="text" name="items[0][description]" class="form-control" list="order-item-descriptions" autocomplete="off"
                                 placeholder="Descrição completa: Marca, modelo e referências, evitando compras erradas.">
                         </div>
 
@@ -279,8 +308,10 @@ use App\admsDaman\Helpers\CSRFHelper;
 
                 <?php // Inlcuir resultados das unidade de medida do banco de dados para o js 
                 ?>
-                <div id="units-data" data-units='<?= json_encode($this->data['getAllMeasurementUnitsSelect']) ?>'
-                    data-old-items='<?= json_encode($this->data['form']['items'] ?? []) ?>'>
+                <?php include './app/admsDaman/Views/orders/partials/itemDescriptionsDatalist.php'; ?>
+
+                <div id="units-data" data-units="<?= htmlspecialchars(json_encode($this->data['getAllMeasurementUnitsSelect'] ?: []), ENT_QUOTES, 'UTF-8') ?>"
+                    data-old-items="<?= htmlspecialchars(json_encode(array_values($this->data['form']['items'] ?? [])), ENT_QUOTES, 'UTF-8') ?>">
                 </div>
 
                 <div class="col-lg-12 col-md-12 col-sm-12 text-end">
@@ -291,6 +322,13 @@ use App\admsDaman\Helpers\CSRFHelper;
                     <button type="submit" class="btn btn-primary btn-sm" onclick="showLoading()">Cadastrar</button>
                 </div>
             </form>
+
+            <?php
+            // Janelas "Colar lista" e "Copiar de pedido anterior".
+            // Ficam fora do <form> (ligadas a ele pelo atributo form="...") para que o
+            // Enter nos campos do pedido continue acionando o botão "Cadastrar".
+            include './app/admsDaman/Views/orders/partials/createItemTools.php';
+            ?>
         </div>
     </div>
 </div>

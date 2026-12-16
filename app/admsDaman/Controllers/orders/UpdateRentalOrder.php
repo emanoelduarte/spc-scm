@@ -155,6 +155,9 @@ class UpdateRentalOrder
         $getMeasurementUnits = new OrdersRepository();
         $this->data['getAllMeasurementUnitsSelect'] = $getMeasurementUnits->getAllMeasurementUnitsSelect();
 
+        // Sugestões para o campo descrição dos itens (descrições já usadas)
+        $this->data['item_suggestions'] = $getMeasurementUnits->getItemDescriptionSuggestions();
+
         // Instanciar o repositório para preencher os selects.
         $getSupplierTypeSelect = new SuppliersRepository();
         $this->data['getSupplierTypeSelect'] = $getSupplierTypeSelect->getSupplierTypeSelect();

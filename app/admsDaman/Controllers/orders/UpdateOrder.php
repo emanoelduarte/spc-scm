@@ -148,6 +148,9 @@ class UpdateOrder
         $getMeasurementUnits = new OrdersRepository();
         $this->data['getAllMeasurementUnitsSelect'] = $getMeasurementUnits->getAllMeasurementUnitsSelect();
 
+        // Sugestões para o campo descrição dos itens (descrições já usadas)
+        $this->data['item_suggestions'] = $getMeasurementUnits->getItemDescriptionSuggestions();
+
         // Solicitar do repositório de níveis de acesso do usuário os níveis do usuário logado para configurar o conteúdo que ele tem acesso para manipular nas edições do pedido
         $userAccessLevel = new UsersAccessLevelsRepository();
         $this->data['userAccessLevelsArray'] = $userAccessLevel->getUsersAccessLevels($_SESSION['user_id']);

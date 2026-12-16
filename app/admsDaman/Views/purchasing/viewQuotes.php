@@ -51,18 +51,10 @@ $csrf_token_reject = CSRFHelper::generateCSRFToken('form_reject_quote');
 
                 <?php if (($this->data['purchasingQuotes']['status'] ?? '') === 'pending') : ?>
 
-                <!-- Botão Aprovar -->
-                <form id="formAprovation<?= ($this->data['purchasingQuotes']['id'] ?? ''); ?>"
-                    action="<?= $_ENV['URL_ADM'] ?>approve-purchasing-quote/<?= $this->data['purchasingQuotes']['id'] ?>"
-                    method="POST" class="d-inline">
-                    <input type="hidden" name="csrf_token" value="<?= $csrf_token ?>">
-                    <!-- <input type="hidden" name="newStatus" value="approved"> -->
-                    <input type="hidden" name="approveUser" value="<?= $_SESSION['user_id'] ?>">
-                    <button type="submit" class="btn btn-success btn-sm me-1 mb-1"
-                        onclick="confirmAprovation(event, <?= ($this->data['purchasingQuotes']['id'] ?? '') ?>)">
-                        <i class="fa-solid fa-check"></i> Aprovar
-                    </button>
-                </form>
+                <!-- Botão Aprovar: abre a janela que pede a senha (ver #modalApprove) -->
+                <button type="button" class="btn btn-success btn-sm me-1 mb-1" data-bs-toggle="modal" data-bs-target="#modalApprove">
+                    <i class="fa-solid fa-signature"></i> Aprovar e assinar
+                </button>
 
                 <!-- Botão Rejeitar -->
                 <button class="btn btn-danger btn-sm me-1 mb-1" data-bs-toggle="modal" data-bs-target="#modalReject">
@@ -209,6 +201,73 @@ $csrf_token_reject = CSRFHelper::generateCSRFToken('form_reject_quote');
     endif;
     ?>
 </div>
+
+<?php
+// Janela "Aprovar e assinar": a senha pedida é a do usuário logado (não a do certificado)
+$signing = $this->data['signing'] ?? ['ready' => false, 'certificate' => null, 'message' => null];
+$quoteId = (int) ($this->data['purchasingQuotes']['id'] ?? 0);
+$esc = static fn ($value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+?>
+<div class="modal fade" id="modalApprove" tabindex="-1" aria-labelledby="modalApproveLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <h5 class="modal-title" id="modalApproveLabel"><i class="fa-solid fa-signature"></i> Aprovar e assinar a OC</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+
+            <form action="<?= $_ENV['URL_ADM'] ?>approve-purchasing-quote/<?= $quoteId ?>" method="POST" id="formAprovation<?= $quoteId ?>"
+                onsubmit="this.querySelector('button[type=submit]').disabled = true; showLoading();">
+                <input type="hidden" name="csrf_token" value="<?= $csrf_token ?>">
+
+                <div class="modal-body">
+
+                    <p class="mb-2">A cotação <?= $quoteId ?> vira uma compra (OC)<?= $signing['ready'] ? ' e o PDF sai assinado com o certificado da empresa' : '' ?>.</p>
+
+                    <?php if (!empty($signing['certificate'])): ?>
+                        <div class="border rounded p-2 mb-3 small">
+                            <i class="fa-solid fa-certificate"></i> <?= $esc($signing['certificate']['holder_name']) ?><br>
+                            <span class="text-muted">CNPJ <?= $esc($signing['certificate']['cnpj']) ?> · válido até <?= $esc($signing['certificate']['valid_to']) ?></span>
+                        </div>
+                    <?php endif; ?>
+
+                    <?php if (!$signing['ready']): ?>
+                        <div class="alert alert-warning small py-2">
+                            <i class="fa-solid fa-triangle-exclamation"></i>
+                            A compra pode ser aprovada, mas o PDF <strong>não será assinado</strong>: <?= $esc($signing['message']) ?>
+                        </div>
+                    <?php endif; ?>
+
+                    <label for="approval_password" class="form-label">Sua senha (<?= $esc($_SESSION['user_name'] ?? '') ?>)</label>
+                    <input type="password" class="form-control" id="approval_password" name="approval_password"
+                        autocomplete="current-password" required>
+                    <div class="form-text text-muted">Informe sua senha de acesso ao sistema.</div>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-success">
+                        <i class="fa-solid fa-check"></i> Aprovar<?= $signing['ready'] ? ' e assinar' : '' ?>
+                    </button>
+                </div>
+            </form>
+
+        </div>
+    </div>
+</div>
+
+<script>
+// Foco no campo de senha ao abrir a janela
+document.addEventListener('DOMContentLoaded', function () {
+    var modal = document.getElementById('modalApprove');
+    if (modal) {
+        modal.addEventListener('shown.bs.modal', function () {
+            document.getElementById('approval_password').focus();
+        });
+    }
+});
+</script>
 
 <div class="modal fade" id="modalReject" tabindex="-1">
     <div class="modal-dialog">

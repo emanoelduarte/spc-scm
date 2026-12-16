@@ -2,6 +2,7 @@
 
 namespace App\admsDaman\Controllers\purchasing;
 
+use App\admsDaman\Controllers\Services\PurchaseOrderSignatureService;
 use App\admsDaman\Controllers\Services\PageLayoutService;
 use App\admsDaman\Helpers\GenerateLog;
 use App\admsDaman\Models\Repository\PurchasingQuoteRepository;
@@ -51,6 +52,9 @@ class ViewPurchasingQuote
         $this->data['itemsPurchasingQuotes'] = $viewItemsQuotePurchasing->getItemsQuote((int) $id);
 
         // Configurar os elementos da página
+        // Situação da assinatura digital (mostrada na janela de aprovar)
+        $this->data['signing'] = (new PurchaseOrderSignatureService())->readiness();
+
         $pageElements = [
             'title_head' => "Visualizar Compra Pendente",
             'menu' => "list-purchasings",

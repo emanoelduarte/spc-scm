@@ -108,6 +108,12 @@ Instalar a biblioteca responsável pela comunicação com a SEFAZ e operações 
 ```
 composer require nfephp-org/sped-nfe
 ```
+```
+Instalar a biblioteca de assinatura digital
+```
+composer require "tecnickcom/tcpdf:6.11.*" "setasign/fpdi:~2.6"
+```
+
 
 ### Instalar biblioteca para geração do DANFE
 Verificar se as extensões PHP necessárias estão habilitadas: 

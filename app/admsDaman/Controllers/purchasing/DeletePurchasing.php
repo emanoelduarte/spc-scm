@@ -2,6 +2,7 @@
 
 namespace App\admsDaman\Controllers\purchasing;
 
+use App\admsDaman\Controllers\Services\OrderPurchaseStatusService;
 use App\admsDaman\Helpers\CSRFHelper;
 use App\admsDaman\Helpers\GenerateLog;
 use App\admsDaman\Models\Repository\PurchasingRepository;
@@ -74,6 +75,9 @@ class DeletePurchasing
 
         // Acessa o IF se o repositório retornou TRUE
         if ($result) {
+            // Itens apagados junto com a OC (cascata) voltam a ficar disponíveis: recalcular o pedido
+            (new OrderPurchaseStatusService())->recalculate((int) ($this->data['purchasing']['order_number'] ?? 0));
+
             // Criar a mensagem de sucesso ao apagar
             $_SESSION['success'] = "Compra apagada com sucesso!";
 

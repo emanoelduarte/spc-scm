@@ -18,11 +18,15 @@ class ListPurchasingQuotes
 
     public function index(string|int $page = 1): void
     {
-        $this->data['search'] = filter_input_array(INPUT_POST, FILTER_UNSAFE_RAW);
+        // Filtros vêm do POST (ao filtrar) ou do GET (ao trocar de página, pelo link da paginação)
+        $this->data['search'] = ($_SERVER['REQUEST_METHOD'] === 'POST'
+            ? filter_input_array(INPUT_POST, FILTER_UNSAFE_RAW)
+            : filter_input_array(INPUT_GET, FILTER_UNSAFE_RAW)) ?? [];
 
-        // Instanciar o Repository para recuperar os registros do banco de dados
+        // Campos internos que não são filtros
+        unset($this->data['search']['url'], $this->data['search']['csrf_token'], $this->data['search']['submit']);
+
         $listPurchasingsQuotes = new PurchasingQuoteRepository();
-        $listPurchasingsQuotes->getAllPurchasingsQuotes();
 
         $this->data['purchasingsQuote'] = $listPurchasingsQuotes->getAllPurchasingsQuotes(
             (int) $page,
@@ -30,11 +34,13 @@ class ListPurchasingQuotes
             $this->data['search']
         );
 
+        // A contagem usa os MESMOS filtros da listagem (só pendentes)
         $this->data['pagination'] = PaginationService::generatePagination(
-            (int) $listPurchasingsQuotes->getAmountPurchasingQuotes(),
+            $listPurchasingsQuotes->getAmountPurchasingQuotes($this->data['search']),
             (int) $this->limitResult,
             (int) $page,
-            'list-purchasing-quotes'
+            'list-purchasing-quotes',
+            $this->data['search']
         );
 
         $this->data['purchasing_number'] = $this->data['search'];

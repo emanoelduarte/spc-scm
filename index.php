@@ -1,5 +1,11 @@
 <?php
 
+/*
+ * Modo manutenção: precisa ser a PRIMEIRA coisa a rodar, antes do Composer,
+ * do .env e da sessão (veja app/maintenance/guard.php e docs/MANUTENCAO.md).
+ */
+require __DIR__ . '/app/maintenance/guard.php';
+
 // ini_set('display_errors', 1);
 // ini_set('output_buffering', 'Off');
 // error_reporting(E_ALL);

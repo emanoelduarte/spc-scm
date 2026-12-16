@@ -67,6 +67,9 @@ class ListOrders
             $this->data['search']
         );
 
+        // Total de pedidos atrasados nas obras do usuário (aviso no topo da lista)
+        $this->data['late_count'] = $listOrders->countLateOrders($accessibleProjectIds);
+
         // Recuperar somente as obras que o usuário
         // possui permissão para consultar
         $projectsRepository = new ProjectsRepository();

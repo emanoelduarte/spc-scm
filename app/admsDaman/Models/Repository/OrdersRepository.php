@@ -11,6 +11,24 @@ use PDO;
 
 class OrdersRepository extends DbConnection
 {
+    /**
+     * Status que nunca contam como "atrasado": o material já chegou
+     * ou o pedido foi encerrado.
+     *   5 ENTREGE · 7 LOCADO (equipamento já na obra) · 8 DEVOLVIDO
+     *   9 DEV. PARCIAL (equipamento já veio) · 10 CANCELADO
+     */
+    public const NOT_LATE_STATUS_IDS = [5, 7, 8, 9, 10];
+
+    /**
+     * Condição SQL de "pedido atrasado": previsão de recebimento já passou
+     * e o status ainda não indica recebimento/encerramento.
+     */
+    private static function lateCondition(): string
+    {
+        return '(DATE(ado.expected_receipt_date) < CURDATE()
+            AND ado.adms_daman_acquisition_status_id NOT IN (' . implode(', ', self::NOT_LATE_STATUS_IDS) . '))';
+    }
+
 
     /**
      * Montar as condições utilizadas na listagem e
@@ -177,6 +195,11 @@ class OrdersRepository extends DbConnection
             $conditions[] = "COALESCE(ado.status_date, ado.created_at) < DATE_SUB(NOW(), INTERVAL {$days} DAY)";
         }
 
+        // Somente pedidos atrasados (previsão vencida e ainda não recebidos)
+        if (!empty($filters['late_only'])) {
+            $conditions[] = self::lateCondition();
+        }
+
         // Filtrar locações ativas com informações obrigatórias incompletas
         if (!empty($filters['rental_incomplete'])) {
                 $conditions[] = "ado.adms_daman_acquisition_status_id IN (7, 9)";
@@ -230,12 +253,27 @@ class OrdersRepository extends DbConnection
         $params =
             $queryData['params'];
 
+        $late = self::lateCondition();
+        $notLateIds = implode(', ', self::NOT_LATE_STATUS_IDS);
+
         $sql = "SELECT 
                     ado.id AS pedido_id, 
                     ado.adms_daman_acquisition_types_id, 
                     ado.adms_daman_project_id, 
                     ado.adms_daman_acquisition_status_id, 
                     ado.created_at,
+                    ado.expected_receipt_date,
+
+                    -- Dias de atraso (0 = em dia) e se vence hoje
+                    CASE WHEN {$late}
+                        THEN DATEDIFF(CURDATE(), DATE(ado.expected_receipt_date))
+                        ELSE 0
+                    END AS days_late,
+
+                    CASE WHEN DATE(ado.expected_receipt_date) = CURDATE()
+                        AND ado.adms_daman_acquisition_status_id NOT IN ({$notLateIds})
+                        THEN 1 ELSE 0
+                    END AS due_today,
 
                     adp.name AS project_name,
 
@@ -308,6 +346,61 @@ class OrdersRepository extends DbConnection
     }
 
     /**
+     * Sugestões para o campo "descrição" dos itens.
+     *
+     * As descrições já usadas em pedidos, das mais usadas para as menos,
+     * com quantas vezes foram usadas e a unidade da última vez. Ajuda a
+     * padronizar os nomes ("CIMENTO CP-II 50KG" sempre igual), o que
+     * depois permite comparar preços do mesmo item.
+     *
+     * @return array [['description' => ..., 'uses' => 14, 'unit_id' => 1, 'unit_name' => 'Un'], ...]
+     */
+    public function getItemDescriptionSuggestions(int $limit = 500): array
+    {
+        $limit = max(1, min(2000, $limit));
+
+        // Unidade da última vez: o item mais recente de cada descrição
+        $sql = "SELECT grouped.description, grouped.uses, last_item.adms_daman_measurement_units_id AS unit_id, admu.name AS unit_name
+            FROM (
+                SELECT UPPER(TRIM(description)) AS description, COUNT(*) AS uses, MAX(id) AS last_id
+                FROM adms_daman_order_items
+                WHERE TRIM(description) <> ''
+                GROUP BY UPPER(TRIM(description))
+                ORDER BY uses DESC, last_id DESC
+                LIMIT {$limit}
+            ) AS grouped
+            INNER JOIN adms_daman_order_items AS last_item ON last_item.id = grouped.last_id
+            LEFT JOIN adms_daman_measurement_units AS admu ON admu.id = last_item.adms_daman_measurement_units_id
+            ORDER BY grouped.description ASC";
+
+        $stmt = $this->getConnection()->prepare($sql);
+        $stmt->execute();
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Quantidade de pedidos atrasados nas obras do usuário
+     * (aviso no topo da listagem, independente dos filtros aplicados).
+     */
+    public function countLateOrders(?array $accessibleProjectIds = null): int
+    {
+        $queryData = $this->buildOrderConditions(['late_only' => 1], $accessibleProjectIds);
+
+        $stmt = $this->getConnection()->prepare(
+            "SELECT COUNT(ado.id) FROM adms_daman_orders AS ado {$queryData['where']}"
+        );
+
+        foreach ($queryData['params'] as $key => $value) {
+            $stmt->bindValue(":{$key}", $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+
+        $stmt->execute();
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
      * Recuperar um pedido específico com seus respectivos itens
      * 
      * @return array|bool Pedido recuperado do banco de dados
@@ -347,6 +440,145 @@ class OrdersRepository extends DbConnection
             die("Pedido não encontrado" . $err->getMessage());
         }
         return false;
+    }
+
+    /**
+     * Pedidos para "Copiar de pedido anterior" (tela de cadastro).
+     *
+     * Traz os pedidos mais recentes já com os itens, para a pessoa
+     * escolher vendo o conteúdo, sem abrir pedido por pedido.
+     *
+     * @param array|null $accessibleProjectIds Obras que o usuário acessa (null = todas)
+     * @param int|null   $projectId            Só desta obra (null = todas as acessíveis)
+     * @param string     $search               Trecho de descrição de item ("cimento")
+     * @param int        $limit                Quantidade de pedidos
+     *
+     * @return array Pedidos com a chave 'items' (descrição, quantidade, unidade)
+     */
+    public function getCopySourceOrders(?array $accessibleProjectIds, ?int $projectId, string $search = '', int $limit = 20): array
+    {
+        $conditions = [];
+        $params = [];
+
+        // Restrição de obras do usuário (null = acesso a todas)
+        if ($accessibleProjectIds !== null) {
+
+            $accessibleProjectIds = array_values(array_unique(array_filter(array_map('intval', $accessibleProjectIds))));
+
+            if (empty($accessibleProjectIds)) {
+                return [];
+            }
+
+            $placeholders = [];
+
+            foreach ($accessibleProjectIds as $i => $id) {
+                $placeholders[] = ":access_{$i}";
+                $params["access_{$i}"] = [$id, PDO::PARAM_INT];
+            }
+
+            $conditions[] = 'ado.adms_daman_project_id IN (' . implode(', ', $placeholders) . ')';
+        }
+
+        if ($projectId) {
+            $conditions[] = 'ado.adms_daman_project_id = :project_id';
+            $params['project_id'] = [$projectId, PDO::PARAM_INT];
+        }
+
+        // Busca por item: pedidos que têm algum item com o trecho na descrição
+        $search = trim($search);
+
+        if ($search !== '') {
+            $conditions[] = 'EXISTS (
+                SELECT 1 FROM adms_daman_order_items AS search_item
+                WHERE search_item.adms_daman_order_id = ado.id
+                AND search_item.description LIKE :search
+            )';
+            $params['search'] = ['%' . addcslashes($search, '%_\\') . '%', PDO::PARAM_STR];
+        }
+
+        $where = $conditions ? 'WHERE ' . implode(' AND ', $conditions) : '';
+        $limit = max(1, min(50, $limit));
+
+        $sql = "SELECT ado.id, ado.created_at, ado.adms_daman_project_id,
+                adp.name AS project_name,
+                adc.name AS category_name,
+                adu.name AS user_name,
+                ados.name AS status_name
+            FROM adms_daman_orders AS ado
+            INNER JOIN adms_daman_projects AS adp ON adp.id = ado.adms_daman_project_id
+            INNER JOIN adms_daman_categories AS adc ON adc.id = ado.adms_daman_category_id
+            INNER JOIN adms_daman_users AS adu ON adu.id = ado.adms_daman_user_id
+            INNER JOIN adms_daman_acquisition_status AS ados ON ados.id = ado.adms_daman_acquisition_status_id
+            {$where}
+            ORDER BY ado.created_at DESC, ado.id DESC
+            LIMIT {$limit}";
+
+        $stmt = $this->getConnection()->prepare($sql);
+
+        foreach ($params as $key => [$value, $type]) {
+            $stmt->bindValue(':' . $key, $value, $type);
+        }
+
+        $stmt->execute();
+
+        $orders = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        if (empty($orders)) {
+            return [];
+        }
+
+        // Itens de todos os pedidos listados, numa consulta só
+        $itemsByOrder = $this->getCopyItemsByOrderIds(array_column($orders, 'id'));
+
+        foreach ($orders as &$order) {
+            $order['items'] = $itemsByOrder[(int) $order['id']] ?? [];
+        }
+        unset($order);
+
+        return $orders;
+    }
+
+    /**
+     * Itens (descrição, quantidade solicitada, unidade) de vários pedidos.
+     *
+     * @return array [order_id => [itens...]]
+     */
+    public function getCopyItemsByOrderIds(array $orderIds): array
+    {
+        $orderIds = array_values(array_unique(array_filter(array_map('intval', $orderIds))));
+
+        if (empty($orderIds)) {
+            return [];
+        }
+
+        $placeholders = [];
+
+        foreach ($orderIds as $i => $id) {
+            $placeholders[] = ":order_{$i}";
+        }
+
+        $sql = 'SELECT adoi.adms_daman_order_id, adoi.description, adoi.quantity,
+                adoi.adms_daman_measurement_units_id, admu.name AS measurement_unit
+            FROM adms_daman_order_items AS adoi
+            INNER JOIN adms_daman_measurement_units AS admu ON admu.id = adoi.adms_daman_measurement_units_id
+            WHERE adoi.adms_daman_order_id IN (' . implode(', ', $placeholders) . ')
+            ORDER BY adoi.id ASC';
+
+        $stmt = $this->getConnection()->prepare($sql);
+
+        foreach ($orderIds as $i => $id) {
+            $stmt->bindValue(":order_{$i}", $id, PDO::PARAM_INT);
+        }
+
+        $stmt->execute();
+
+        $grouped = [];
+
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $grouped[(int) $row['adms_daman_order_id']][] = $row;
+        }
+
+        return $grouped;
     }
 
     /**
@@ -648,6 +880,94 @@ class OrdersRepository extends DbConnection
         }
 
         return $this->createItems($data, $orderId);
+    }
+
+    /**
+     * Quanto do pedido está coberto por compras (OCs) ativas.
+     *
+     * Usado para recalcular o status do pedido ao aprovar, cancelar ou
+     * apagar uma OC (OrderPurchaseStatusService).
+     *
+     * @return array|null [
+     *   'status_id'     => status atual do pedido,
+     *   'total'         => itens do pedido (sem os cancelados),
+     *   'covered'       => desses, quantos estão numa OC não cancelada,
+     *   'legacy_active' => itens de OCs ativas sem vínculo com o item do pedido
+     *                      (OCs anteriores ao vínculo; não dá para saber quais itens cobrem)
+     * ] ou null se o pedido não existir
+     */
+    public function getPurchaseCoverage(int $orderId): ?array
+    {
+        $stmt = $this->getConnection()->prepare(
+            'SELECT adms_daman_acquisition_status_id FROM adms_daman_orders WHERE id = :order_id'
+        );
+        $stmt->bindValue(':order_id', $orderId, PDO::PARAM_INT);
+        $stmt->execute();
+        $statusId = $stmt->fetchColumn();
+
+        if ($statusId === false) {
+            return null;
+        }
+
+        // Itens que contam (item cancelado não precisa ser comprado)
+        $stmt = $this->getConnection()->prepare(
+            'SELECT COUNT(*) FROM adms_daman_order_items
+             WHERE adms_daman_order_id = :order_id AND adms_daman_acquisition_status_id <> 10'
+        );
+        $stmt->bindValue(':order_id', $orderId, PDO::PARAM_INT);
+        $stmt->execute();
+        $total = (int) $stmt->fetchColumn();
+
+        // Itens cobertos por OC ativa (status da compra 2 = CANCELADO)
+        $stmt = $this->getConnection()->prepare(
+            'SELECT COUNT(DISTINCT oi.id)
+             FROM adms_daman_order_items AS oi
+             INNER JOIN adms_daman_purchasing_items AS pi ON pi.adms_daman_order_item_id = oi.id
+             INNER JOIN adms_daman_purchasings AS p ON p.id = pi.adms_daman_purchasing_id
+             WHERE oi.adms_daman_order_id = :order_id
+               AND oi.adms_daman_acquisition_status_id <> 10
+               AND p.adms_daman_acquisition_purchasing_status_id <> 2'
+        );
+        $stmt->bindValue(':order_id', $orderId, PDO::PARAM_INT);
+        $stmt->execute();
+        $covered = (int) $stmt->fetchColumn();
+
+        // Itens de OCs ativas antigas, sem vínculo
+        $stmt = $this->getConnection()->prepare(
+            'SELECT COUNT(*)
+             FROM adms_daman_purchasing_items AS pi
+             INNER JOIN adms_daman_purchasings AS p ON p.id = pi.adms_daman_purchasing_id
+             WHERE p.adms_daman_order_id = :order_id
+               AND p.adms_daman_acquisition_purchasing_status_id <> 2
+               AND pi.adms_daman_order_item_id IS NULL'
+        );
+        $stmt->bindValue(':order_id', $orderId, PDO::PARAM_INT);
+        $stmt->execute();
+        $legacy = (int) $stmt->fetchColumn();
+
+        return [
+            'status_id' => (int) $statusId,
+            'total' => $total,
+            'covered' => $covered,
+            'legacy_active' => $legacy,
+        ];
+    }
+
+    /**
+     * Mudar o status do pedido (e a data do status).
+     */
+    public function setOrderStatus(int $orderId, int $statusId): bool
+    {
+        $stmt = $this->getConnection()->prepare(
+            'UPDATE adms_daman_orders
+             SET adms_daman_acquisition_status_id = :status_id, status_date = :status_date
+             WHERE id = :order_id'
+        );
+        $stmt->bindValue(':status_id', $statusId, PDO::PARAM_INT);
+        $stmt->bindValue(':status_date', date('Y-m-d H:i:s'));
+        $stmt->bindValue(':order_id', $orderId, PDO::PARAM_INT);
+
+        return $stmt->execute();
     }
 
     /**

@@ -60,6 +60,24 @@ $csrf_token = CSRFHelper::generateCSRFToken('form_delete_order');
     <div class="card mb-4 border-light shadow">
         <div class="card-header hstack gap-2">
             <span>Listar</span>
+
+            <?php
+            // Aviso de pedidos atrasados (previsão vencida e ainda não recebidos)
+            $lateCount = (int) ($this->data['late_count'] ?? 0);
+            $lateOnly = !empty($this->data['search']['late_only']);
+            ?>
+
+            <?php if ($lateOnly): ?>
+                <a href="<?= $_ENV['URL_ADM'] . 'list-orders'; ?>" class="btn btn-danger btn-sm">
+                    <i class="fa-solid fa-triangle-exclamation"></i> Mostrando só atrasados · ver todos
+                </a>
+            <?php elseif ($lateCount > 0): ?>
+                <a href="<?= $_ENV['URL_ADM'] . 'list-orders/1?late_only=1'; ?>" class="btn btn-outline-danger btn-sm">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                    <?= $lateCount ?> <?= $lateCount === 1 ? 'pedido atrasado' : 'pedidos atrasados' ?> · ver só atrasados
+                </a>
+            <?php endif; ?>
+
             <span class="ms-auto">
                 <?php if (in_array("CreateOrder", $this->data['buttonPermissions'])): ?>
                 <a href="<?= $_ENV['URL_ADM'] . 'create-order'; ?>" class="btn btn-success btn-sm"><i
@@ -82,6 +100,7 @@ $csrf_token = CSRFHelper::generateCSRFToken('form_delete_order');
                         <th scope="col">Obra</th>
                         <th scope="col" class="d-none d-md-table-cell">Status</th>
                         <th scope="col" class="d-none d-md-table-cell">Tipo</th>
+                        <th scope="col" class="d-none d-md-table-cell">Prev. Receb.</th>
                         <th scope="col" class="d-none d-md-table-cell">Data do Pedido</th>
                         <th scope="col" class="text-center">Ações</th>
                     </tr>
@@ -139,6 +158,22 @@ $csrf_token = CSRFHelper::generateCSRFToken('form_delete_order');
                         <td class="d-none d-md-table-cell"><?= htmlspecialchars((string) ($status_name ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
                         <td class="d-none d-md-table-cell"><?= htmlspecialchars((string) ($name_tape ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
 
+                        <td class="d-none d-md-table-cell text-nowrap">
+                            <?php
+                            $expected = !empty($expected_receipt_date) ? date('d/m/Y', strtotime($expected_receipt_date)) : '';
+                            $daysLate = (int) ($days_late ?? 0);
+                            ?>
+                            <?php if ($daysLate > 0): ?>
+                                <span class="text-danger fw-semibold"><?= $expected ?></span>
+                                <span class="badge text-bg-danger ms-1" title="Previsão de recebimento vencida">
+                                    <?= $daysLate ?> <?= $daysLate === 1 ? 'dia' : 'dias' ?>
+                                </span>
+                            <?php elseif (!empty($due_today)): ?>
+                                <?= $expected ?> <span class="badge text-bg-warning ms-1">hoje</span>
+                            <?php else: ?>
+                                <?= $expected ?>
+                            <?php endif; ?>
+                        </td>
                         <td class="d-none d-md-table-cell"><?= htmlspecialchars((string) ($created ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
                         <td class="text-center">
                             <?php if (in_array("ViewOrder", $this->data['buttonPermissions'])): ?>
@@ -291,12 +326,20 @@ $csrf_token = CSRFHelper::generateCSRFToken('form_delete_order');
 
         <div class="mb-2">
             <label class="fw-bold">Data Inicial</label>
-            <input type="date" name="data_inicio" class="form-control">
+            <input type="date" name="data_inicio" class="form-control"
+                value="<?= htmlspecialchars((string) ($this->data['search']['data_inicio'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
         </div>
 
         <div class="mb-2">
             <label class="fw-bold">Data Final</label>
-            <input type="date" name="data_fim" class="form-control">
+            <input type="date" name="data_fim" class="form-control"
+                value="<?= htmlspecialchars((string) ($this->data['search']['data_fim'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+        </div>
+
+        <div class="form-check mt-3">
+            <input class="form-check-input" type="checkbox" name="late_only" value="1" id="late_only"
+                <?= !empty($this->data['search']['late_only']) ? 'checked' : '' ?>>
+            <label class="form-check-label fw-bold" for="late_only">Somente atrasados</label>
         </div>
 
         <button type="submit" class="btn btn-success w-100 mt-3"><i class="fa-solid fa-filter"></i>

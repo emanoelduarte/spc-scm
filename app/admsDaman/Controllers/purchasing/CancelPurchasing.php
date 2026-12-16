@@ -2,6 +2,7 @@
 
 namespace App\admsDaman\Controllers\purchasing;
 
+use App\admsDaman\Controllers\Services\OrderPurchaseStatusService;
 use App\admsDaman\Helpers\CSRFHelper;
 use App\admsDaman\Helpers\GenerateLog;
 use App\admsDaman\Models\Repository\PurchasingRepository;
@@ -62,7 +63,7 @@ class CancelPurchasing
         }
 
         // Verificar se a compra já está cancelada e negar um novo cancelamento
-        if(isset($this->data['purchasing']['purchasing_status_id']) && $this->data['purchasing']['purchasing_status_id'] === 2) {
+        if (isset($this->data['purchasing']['purchasing_status_id']) && (int) $this->data['purchasing']['purchasing_status_id'] === 2) {
             // Chamar o método para salvar o log
             GenerateLog::generateLog("error", "Compra já está cancelada!", ['id' => (int) $this->data['form']['id']]);
 
@@ -80,6 +81,10 @@ class CancelPurchasing
 
         // Acessa o IF se o repositório retornou TRUE
         if ($result) {
+            // Itens da OC voltam a ficar disponíveis: pedido volta para ANALISE
+            // (ou COMPRA PARCIAL, se ainda houver outra OC ativa com parte dos itens)
+            (new OrderPurchaseStatusService())->recalculate((int) ($this->data['purchasing']['order_number'] ?? 0));
+
             // Criar a mensagem de sucesso ao apagar
             $_SESSION['success'] = "Compra cancelada com sucesso!";
 

@@ -1,71 +1,105 @@
+# ==========================================================================
+# SPCSCM - .htaccess da raiz
 # Documentação: https://httpd.apache.org/docs/current/pt-br/howto/htaccess.html
-# Ativa o módulo Rewrite, que faz a reescrita de URL
-RewriteEngine On
+#
+# Ordem importa: primeiro os BLOQUEIOS, depois o redirecionamento de todas
+# as URLs para o index.php (front controller).
+#
+# Tudo aqui também funciona no LiteSpeed (Hostinger).
+# ==========================================================================
 
-# RewriteCond: Define uma condição para uma regra.
-# REQUEST_FILENAME é o caminho completo do diretório que atende ao request original, tomando por base o filesystem da máquina, e não relativo à hospedagem
-# RewriteCond %{REQUEST_FILENAME} !-d Informa que será criado uma condição a ser aplicado ao nome do diretório requisitado. A exclamação é o sinal de negação e -d pede para verificar a existência de um diretório físico. Ex: CONDIÇÃO = SE ARQUIVO_REQUISITADO NÃO EXISTE COMO DIRETÓRIO FISICAMENTE
-RewriteCond %{REQUEST_FILENAME} !-d
-
-# RewriteCond %{REQUEST_FILENAME} !-f Informa que será criado uma condição a ser aplicado ao nome do arquivo requisitado. A exclamação é o sinal de negação e -f pede para verificar a existência de um arquivo físico. Ex: CONDIÇÃO = SE ARQUIVO_REQUISITADO NÃO EXISTE FISICAMENTE
-RewriteCond %{REQUEST_FILENAME} !-f
-
-# RewriteCond %{REQUEST_FILENAME} !-l Informa que será criado uma condição a ser aplicado ao link simbólico requisitado. A exclamação é o sinal de negação e -l pede para verificar a existência de um link simbólico.
-RewriteCond %{REQUEST_FILENAME} !-l
-
-# RewriteRule: Faz a reescrita do URL
-# Circunflexo indica inicio e Cifrão indica o fim
-# (.+) pege todo o conteúdo da url
-# index.php?params=$1 Indica para substituir a requisição, redirecionando o fluxo para index.php e colocando-a inteiramente como um parametro.
-# Exemplo: index.php?url=blog/index
-# QSA significa que se houver uma string de consulta passada com a URL original, ela será anexada à reescrita
-# Exemplo: "usuarios?situacao=3" será reescrita como index.php?url=usuarios&p=situacao
-# O sinalizador [L] faz mod_rewrite com que o processamento do conjunto de regras seja interrompido
-
-RewriteRule ^(.+)$ index.php?url=$1 [QSA,L]
-
-# deseja capturar apenas URLs que contenham pelo menos um caractere, use "+" (^(.+)$). Se você deseja capturar todas as URLs, incluindo as que estejam vazias, use "" (^(.*)$).
-# deseja capturar apenas URLs que contenham pelo menos um caractere, use "+" (^(.+)$). Se você deseja capturar todas as URLs, incluindo as que estejam vazias, use "" (^(.*)$).
-
-# 2 - Quando houver o erro 403 redirecionar o usuario
-ErrorDocument 403 http://localhost/spcscm/Error403
-
-# 1 - Bloquear a opção listar os arquivos do diretório
+# Não listar o conteúdo das pastas
 Options -Indexes
 
-# 3 - Bloquear acesso direto ao diretório e seus arquivos pela URL.
-RewriteRule ^app/ - [F]
-RewriteRule ^vendor/ - [F]
-RewriteRule ^routes/ - [F]
-RewriteRule ^logs/ - [F]
-RewriteRule ^database/ - [F]
+DirectoryIndex index.php
 
-# 4 - Bloquear acesso aos arquivos da raiz pela URL
-<FilesMatch "^\.env.exemple$">
+# Acesso negado: mensagem simples. (Antes apontava para http://localhost/...,
+# o que em produção mandava o usuário para o próprio computador.)
+ErrorDocument 403 "Acesso negado."
+
+RewriteEngine On
+
+
+# --------------------------------------------------------------------------
+# 1. HTTPS obrigatório (exceto no ambiente local)
+#    X-Forwarded-Proto: quando há proxy/CDN na frente do servidor.
+# --------------------------------------------------------------------------
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$ [NC]
+RewriteCond %{HTTP_HOST} !\.(test|localhost|local)(:[0-9]+)?$ [NC]
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+
+# --------------------------------------------------------------------------
+# 2. Arquivos e pastas que começam com ponto: .env, .env.bak, .env.save,
+#    .env.example, .git/, .user.ini, .htaccess...
+#    (.well-known fica liberado: é usado para emitir o certificado SSL)
+# --------------------------------------------------------------------------
+RewriteRule (^|/)\.(?!well-known(/|$)) - [F,L]
+
+
+# --------------------------------------------------------------------------
+# 3. Pastas internas do sistema (código, dependências, logs, PDFs assinados)
+# --------------------------------------------------------------------------
+RewriteRule ^(app|bin|vendor|routes|logs|database|storage|docs|tests|node_modules)(/|$) - [F,L]
+
+
+# --------------------------------------------------------------------------
+# 4. Nenhum .php além do index.php pode ser aberto direto pela URL
+#    (protege contra um teste.php, phpinfo.php ou adminer.php esquecido)
+# --------------------------------------------------------------------------
+RewriteRule ^(?!index\.php$).+\.php$ - [F,L]
+
+
+# --------------------------------------------------------------------------
+# 5. Front controller: o que não for arquivo/pasta real vai para o index.php
+#    Ex.: "usuarios?situacao=3" vira index.php?url=usuarios&situacao=3
+# --------------------------------------------------------------------------
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-l
+RewriteRule ^(.+)$ index.php?url=$1 [QSA,L]
+
+
+# --------------------------------------------------------------------------
+# 6. Segunda camada (vale mesmo se o mod_rewrite estiver desligado):
+#    tipos de arquivo que nunca devem ser baixados.
+#    Backups, dumps de banco, logs, certificados, configurações...
+# --------------------------------------------------------------------------
+<FilesMatch "^\.">
     Require all denied
 </FilesMatch>
 
-<FilesMatch "^\.env$">
-    Require all denied
-</FilesMatch>
-<FilesMatch "^\.gitignore$">
+<FilesMatch "(?i)(\.(env|ini|log|sql|sqlite|db|bak|backup|old|orig|save|swp|swo|tmp|dist|lock|zip|rar|7z|tar|gz|tgz|pfx|p12|pem|key|crt|cer|md|yml|yaml|sh|phar)|~)$">
     Require all denied
 </FilesMatch>
 
-<FilesMatch "^\.htaccess$">
+<FilesMatch "^(composer\.(json|lock)|package(-lock)?\.json|phinx\.(php|yml|yaml|json)|error_log|php_errorlog|LICENSE(\.txt)?|README(\.md)?)$">
     Require all denied
 </FilesMatch>
 
-<FilesMatch "^composer.json$">
-    Require all denied
-</FilesMatch>
 
-<FilesMatch "^composer.lock$">
-    Require all denied
-</FilesMatch>
-<FilesMatch "^LICENSE.txt$">
-    Require all denied
-</FilesMatch>
-<FilesMatch "^README.md$">
-    Require all denied
-</FilesMatch>
+# --------------------------------------------------------------------------
+# 7. Cabeçalhos de segurança
+# --------------------------------------------------------------------------
+<IfModule mod_headers.c>
+    # O navegador não "adivinha" o tipo do arquivo (evita executar um upload como script)
+    Header always set X-Content-Type-Options "nosniff"
+
+    # O sistema não pode ser aberto dentro de um iframe de outro site (clickjacking)
+    Header always set X-Frame-Options "SAMEORIGIN"
+
+    # Não enviar a URL completa (com parâmetros) para sites externos
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+
+    # Recursos do aparelho que o sistema não usa
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+
+    # Não revelar a versão do PHP
+    Header always unset X-Powered-By
+    Header unset X-Powered-By
+
+    # HTTPS: o navegador passa a usar sempre HTTPS neste domínio (1 ano)
+    Header always set Strict-Transport-Security "max-age=31536000" env=HTTPS
+</IfModule>

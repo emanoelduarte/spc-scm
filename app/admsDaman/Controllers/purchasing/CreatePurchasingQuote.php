@@ -2,129 +2,139 @@
 
 namespace App\admsDaman\Controllers\purchasing;
 
-use App\admsDaman\Controllers\Services\PageLayoutService;
-use App\admsDaman\Controllers\Services\Validation\ValidationPurchasingItemnsService;
+use App\admsDaman\Controllers\Services\PurchaseOrderGenerationService;
 use App\admsDaman\Controllers\Services\Validation\ValidationPurchasingService;
 use App\admsDaman\Helpers\CSRFHelper;
 use App\admsDaman\Helpers\DiscountCalculator;
 use App\admsDaman\Helpers\GenerateLog;
-use App\admsDaman\Models\Repository\OrderCommentsRepository;
-use App\admsDaman\Models\Repository\OrdersRepository;
-use App\admsDaman\Models\Repository\PaymentMethodsRepository;
 use App\admsDaman\Models\Repository\PurchasingQuoteRepository;
-use App\admsDaman\Models\Repository\SuppliersRepository;
-use App\admsDaman\Views\Services\LoadViewService;
+use DateTime;
 
+/**
+ * Enviar a compra para aprovação (cria a cotação a partir do pedido).
+ *
+ * Segurança: do formulário só se aproveita o que o comprador escolhe
+ * (fornecedor, prazo, pagamento, frete, desconto, serviço, endereço e
+ * QUAIS itens entram). Descrição, quantidade e preço dos itens, obra,
+ * tipo e solicitante vêm do banco / da sessão. Os campos "somente leitura"
+ * da tela podem ser alterados pelo inspetor do navegador e não são usados.
+ *
+ * @author Emanoel <emanoel.c.duarte@hotmail.com>
+ * @package App\admsDaman\Controllers\purchasing
+ */
 class CreatePurchasingQuote
 {
-    /** @var array|string|null $data Recebe os dados que devem ser enviados para a VIEW */
-    private array|string|null $data = null;
+    /** @var array $data Dados enviados para a VIEW */
+    private array $data = [];
 
-    public function index()
+    public function index(): void
     {
-        $this->data['form'] = filter_input_array(INPUT_POST, FILTER_UNSAFE_RAW);
+        $this->data['form'] = filter_input_array(INPUT_POST, FILTER_UNSAFE_RAW) ?? [];
 
-        // Acessar o IF se existir o CSRF e for valido o CSRF
-        if (!isset($this->data['form']['csrf_token']) or !CSRFHelper::validateCSRFToken('form_generate_purchasing_quote', $this->data['form']['csrf_token'])) {
+        $orderId = (int) ($this->data['form']['adms_daman_order_id'] ?? 0);
+        $userId = (int) $_SESSION['user_id'];
 
-            // Chamar o método para salvar o log
-            GenerateLog::generateLog("error", "Aprovação não enviada", []);
-
-            // Criar a mensagem de erro
-            $_SESSION['error'] = "Aprovação não enviada!\n Dados não conferem";
-
-            // Redirecionar o usuário para a página listar
-            header("Location: {$_ENV['URL_ADM']}generate-purchasing/{$this->data['form']['adms_daman_order_id']}");
-
+        if (!isset($this->data['form']['csrf_token']) || !CSRFHelper::validateCSRFToken('form_generate_purchasing_quote', $this->data['form']['csrf_token'])) {
+            GenerateLog::generateLog("error", "Aprovação não enviada", ['order_id' => $orderId]);
+            $_SESSION['error'] = "Aprovação não enviada! Dados não conferem, tente novamente.";
+            header("Location: {$_ENV['URL_ADM']}generate-purchasing/{$orderId}");
             return;
         }
 
-        // Validar dados gerais
-        $validationPurchasing = new ValidationPurchasingService();
-        $this->data['errors'] = $validationPurchasing->validate($this->data['form']);
+        $service = new PurchaseOrderGenerationService();
+        $loaded = $service->load($orderId, $userId);
 
-        if (!empty($this->data['errors'])) {
+        if (isset($loaded['error'])) {
 
-            // Redirecionar o usuário para a página listar
-            $this->viewQuote();
+            if (!empty($loaded['log'])) {
+                GenerateLog::generateLog("error", "Tentativa de enviar compra de pedido sem acesso", [
+                    'user_id' => $userId,
+                    'order_id' => $orderId,
+                ]);
+            }
+
+            $_SESSION['error'] = $loaded['error'];
+            header("Location: {$_ENV['URL_ADM']}list-orders");
             return;
         }
 
-        // Validar itens
-        $validationPurchasingItems = new ValidationPurchasingItemnsService();
-        $this->data['errors'] = $validationPurchasingItems->validate($this->data['form']);
+        $order = $loaded['order'];
 
-        if (!empty($this->data['errors'])) {
-            // Redirecionar o usuário para a página listar
-            $this->viewQuote();
+        // Dados que não são escolha do comprador: sempre do pedido / da sessão
+        $this->data['form']['adms_daman_project_id'] = (int) $order['adms_daman_project_id'];
+        $this->data['form']['adms_daman_acquisition_types_id'] = (int) $order['adms_daman_acquisition_types_id'];
+        $this->data['form']['adms_daman_user_id'] = $userId;
+
+        // Desconto como foi digitado (o calculador substitui pelo valor em R$)
+        $typedDiscount = (string) ($this->data['form']['discount_value'] ?? '');
+
+        // Itens: do banco, só os marcados
+        $selection = $service->selectedItemsFromDatabase($loaded['items'], (array) ($this->data['form']['items'] ?? []));
+        $this->data['form']['items'] = $selection['items'];
+
+        // Validações
+        $errors = (new ValidationPurchasingService())->validate($this->data['form']);
+
+        $date = trim((string) ($this->data['form']['expected_receipt_date'] ?? ''));
+        $parsedDate = DateTime::createFromFormat('!d/m/Y', $date);
+
+        if ($date !== '' && empty($errors['expected_receipt_date']) && (!$parsedDate || $parsedDate->format('d/m/Y') !== $date)) {
+            $errors['expected_receipt_date'] = 'Prazo de entrega inválido. Use o formato dd/mm/aaaa.';
+        }
+
+        if ($selection['error']) {
+            $errors['items'] = $selection['error'];
+        }
+
+        if (empty($errors)) {
+
+            // Desconto calculado sobre os valores do banco
+            $discount = (new DiscountCalculator())->calculateDiscount($this->data['form']);
+
+            if ($discount === false) {
+                $errors['discount'] = "Para aplicar o desconto, é necessário informar o valor e escolher uma modalidade de desconto!";
+            } else {
+                $this->data['form']['discount_value'] = $discount;
+            }
+        }
+
+        if (!empty($errors)) {
+            $this->data['errors'] = array_values($errors);
+            $this->data['form']['discount_value'] = $typedDiscount;
+            $this->viewQuote($loaded);
             return;
         }
 
-        // Calcular desconto
-        $calculateDiscount = new DiscountCalculator();
-        $discount = $calculateDiscount->calculateDiscount($this->data['form']);
-
-        if ($discount !== false) {
-            $this->data['form']['discount_value'] = $discount;
-        } else {
-            $this->data['errors'][] = "Para aplicar o desconto, é necessário informar o valor e escolher uma modalidade de desconto!";
-            $this->viewQuote();
-            return;
-        }
-
-        // Salvar cotação
-        $createQuote = new PurchasingQuoteRepository();
-        $result = $createQuote->createQuote($this->data['form']);
+        $result = (new PurchasingQuoteRepository())->createQuote($this->data['form']);
 
         if ($result) {
-            // Mudar status do pedido para "Aguardando Aprovação"
-            // $changeStatus = new OrdersRepository();
-            // $changeStatus->updateOrderStatusToAwaitingApproval($this->data['form']['adms_daman_order_id']);
-
-            // Comentário automático no pedido
-            // $createComment = new OrderCommentsRepository();
-            // $createComment->createAutomaticOrderAwaitingApproval($this->data['form']['adms_daman_order_id']);
-
             $_SESSION['success'] = "Cotação enviada para aprovação com sucesso!";
-
             header("Location: {$_ENV['URL_ADM']}view-purchasing-quote/{$result}");
             return;
-        } else {
-            $this->data['errors'][] = "Erro ao enviar cotação. Tente novamente.";
-            $this->viewQuote();
         }
+
+        $this->data['errors'][] = "Erro ao enviar cotação. Tente novamente.";
+        $this->data['form']['discount_value'] = $typedDiscount;
+        $this->viewQuote($loaded);
     }
 
-    private function viewQuote(): void
+    /**
+     * Voltar para a tela com os dados digitados e os itens que estavam marcados.
+     */
+    private function viewQuote(array $loaded): void
     {
-        // Instanciar o repositório para preencher os selects.
-        $getOrder = new OrdersRepository();
-        $this->data['getOrder'] = $getOrder->getOrder($this->data['form']['adms_daman_order_id']);
+        $selected = [];
 
-        // Instanciar o repositório para preencher os selects.
-        $getPaymentsSelect = new PaymentMethodsRepository();
-        $this->data['getPaymentsSelect'] = $getPaymentsSelect->getAllPaymentSelect();
+        foreach ($this->data['form']['items'] ?? [] as $item) {
+            if (!empty($item['selected_item'])) {
+                $selected[(int) $item['item_id']] = true;
+            }
+        }
 
-        // Instanciar o repositório para preencher os selects.
-        $getItems = new OrdersRepository();
-        $this->data['getItems'] = $getItems->getItems($this->data['form']['adms_daman_order_id']);
+        $this->data['getOrder'] = $loaded['order'];
+        $this->data['items'] = $loaded['items'];
+        $this->data['selected_items'] = $selected;
 
-        // Instanciar o repositório para preencher os selects.
-        $getAllSuppliersSelectActive = new SuppliersRepository();
-        $this->data['getAllSuppliersSelectActive'] = $getAllSuppliersSelectActive->getAllSuppliersSelectActive();
-
-        // Configurar os elementos da página
-        $pageElements = [
-            'title_head' => "Gerar Compra",
-            'menu' => "list-purchasings",
-            'buttonPermissions' => ["ListPurchasings"],
-        ];
-
-        $pageLayoutService = new PageLayoutService();
-        $this->data = array_merge($this->data, $pageLayoutService->configurePageElements($pageElements));
-
-        // Carregar a VIEW
-        $loadView = new LoadViewService("admsDaman/Views/purchasing/generate", $this->data);
-        $loadView->loadView();
+        GeneratePurchasing::loadView($this->data);
     }
 }

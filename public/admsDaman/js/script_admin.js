@@ -154,7 +154,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <input type="hidden" name="items[${index}][temp_id]" value="${tempId}">
                 
                 <div class="col-lg-6 col-md-6 col-sm-12">
-                    <input type="text" name="items[${index}][description]" class="form-control" placeholder="Descrição completa: Marca, modelo e referências, evitando compras erradas.">
+                    <input type="text" name="items[${index}][description]" class="form-control" list="order-item-descriptions" autocomplete="off" placeholder="Descrição completa: Marca, modelo e referências, evitando compras erradas.">
                 </div>
 
                 <div class="col-lg-3 col-md-3 col-sm-12">
@@ -174,6 +174,35 @@ document.addEventListener('DOMContentLoaded', () => {
             container.appendChild(newItem);
         });
     }
+
+    /**
+     * Sugestões de descrição (pedidos): ao escolher uma descrição já usada,
+     * seleciona a unidade da última vez, se a unidade da linha estiver vazia.
+     * A lista de sugestões vem do PHP (partial itemDescriptionsDatalist.php).
+     */
+    document.addEventListener('change', function (e) {
+
+        const input = e.target;
+
+        if (!input.matches || !input.matches('input[list="order-item-descriptions"]')) {
+            return;
+        }
+
+        const list = document.getElementById('order-item-descriptions');
+        const row = input.closest('.item-group');
+
+        if (!list || !row) {
+            return;
+        }
+
+        const typed = input.value.trim().toUpperCase();
+        const option = Array.from(list.options).find(opt => opt.value === typed);
+        const unitSelect = row.querySelector('select[name$="[adms_daman_measurement_units_id]"]');
+
+        if (option && unitSelect && !unitSelect.value && option.dataset.unit && option.dataset.unit !== '0') {
+            unitSelect.value = option.dataset.unit;
+        }
+    });
 
     /**
      * Remover item (delegação de evento)

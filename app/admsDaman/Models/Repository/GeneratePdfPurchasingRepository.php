@@ -20,7 +20,7 @@ class GeneratePdfPurchasingRepository extends DbConnection
     {
 
         try {
-            $sql = 'SELECT adpu.id, adpu.expected_receipt_date, adpu.service, adpu.delivery_address, adpu.delivery_value, adpu.discount, adpu.created_at, adpu.updated_at,
+            $sql = 'SELECT adpu.id, adpu.adms_daman_acquisition_purchasing_status_id AS purchasing_status_id, adpu.expected_receipt_date, adpu.service, adpu.delivery_address, adpu.delivery_value, adpu.discount, adpu.created_at, adpu.updated_at,
                  adp.id AS project_id, adp.name AS project_name,
                  ads.legal_name,
                  ads.cnpj,

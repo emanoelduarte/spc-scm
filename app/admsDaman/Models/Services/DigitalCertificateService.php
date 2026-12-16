@@ -289,6 +289,44 @@ class DigitalCertificateService
 
 
     /**
+     * Certificado ativo pronto para ASSINAR documentos (ex.: PDF da OC).
+     *
+     * Abre o .pfx guardado (mesma leitura usada no cadastro, que aceita o
+     * formato antigo) e devolve o certificado e a chave em PEM, só em memória.
+     * Quem chama não deve guardar a chave em lugar nenhum.
+     *
+     * @return array{cert: string, key: string, extracerts: string[], cnpj: string, holder_name: string, valid_to: string}
+     *
+     * @throws CertificateException sem certificado cadastrado, vencido ou ilegível
+     */
+    public function getActiveForSigning(): array
+    {
+        $active = $this->getActiveForSefaz();
+
+        if ($active === null) {
+            throw new CertificateException('Nenhum certificado digital cadastrado. Cadastre em NF-e > Certificado digital.');
+        }
+
+        $summary = $this->repository->getActiveSummary();
+
+        if ($summary !== null && $this->getExpiryStatus($summary)['level'] === 'expired') {
+            throw new CertificateException('O certificado digital da empresa está vencido. Cadastre o novo em NF-e > Certificado digital.');
+        }
+
+        $read = $this->readPfx($active['pfx'], $active['password']);
+
+        return [
+            'cert' => $read['cert'],
+            'key' => $read['key'],
+            'extracerts' => $read['extracerts'],
+            'cnpj' => $active['cnpj'],
+            'holder_name' => $active['holder_name'],
+            'valid_to' => (string) ($summary['valid_to'] ?? ''),
+        ];
+    }
+
+
+    /**
      * CNPJ da empresa: do certificado ativo; se ainda não há
      * certificado cadastrado pelo sistema, do .env (instalações
      * antigas).

@@ -38,4 +38,21 @@ class LoginRepository extends DbConnection
         // Ler o registro e retornar 
         return $stmt->fetch(PDO::FETCH_ASSOC);
     }
+
+    /**
+     * Hash da senha de um usuário pelo ID (para confirmar a senha de quem
+     * já está logado, ex.: ao aprovar e assinar uma OC).
+     */
+    public function getPasswordHashById(int $userId): ?string
+    {
+        $stmt = $this->getConnection()->prepare(
+            'SELECT password FROM adms_daman_users WHERE id = :id LIMIT 1'
+        );
+        $stmt->bindValue(':id', $userId, PDO::PARAM_INT);
+        $stmt->execute();
+
+        $hash = $stmt->fetchColumn();
+
+        return $hash === false ? null : (string) $hash;
+    }
 }

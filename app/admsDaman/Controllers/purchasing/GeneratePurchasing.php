@@ -3,87 +3,82 @@
 namespace App\admsDaman\Controllers\purchasing;
 
 use App\admsDaman\Controllers\Services\PageLayoutService;
-use App\admsDaman\Controllers\Services\Validation\ValidationPurchasingItemnsService;
-use App\admsDaman\Controllers\Services\Validation\ValidationPurchasingService;
-use App\admsDaman\Helpers\CSRFHelper;
-use App\admsDaman\Helpers\DiscountCalculator;
-use App\admsDaman\Models\Repository\OrderCommentsRepository;
-use App\admsDaman\Models\Repository\OrdersRepository;
+use App\admsDaman\Controllers\Services\PurchaseOrderGenerationService;
+use App\admsDaman\Helpers\GenerateLog;
 use App\admsDaman\Models\Repository\PaymentMethodsRepository;
-use App\admsDaman\Models\Repository\PurchasingRepository;
 use App\admsDaman\Models\Repository\SuppliersRepository;
 use App\admsDaman\Views\Services\LoadViewService;
 
+/**
+ * Controller da tela "Gerar compra" a partir de um pedido.
+ *
+ * Só exibe a tela. O envio para aprovação é feito pelo CreatePurchasingQuote.
+ * As regras (acesso à obra, pedido cancelado, itens travados) ficam no
+ * PurchaseOrderGenerationService, compartilhado pelos dois controllers.
+ *
+ * @author Emanoel <emanoel.c.duarte@hotmail.com>
+ * @package App\admsDaman\Controllers\purchasing
+ */
 class GeneratePurchasing
 {
-    /** @var array|string|null $dados Recebe os dados que devem ser enviados para a VIEW */
-    private array|string|null $data = null;
+    /** @var array $data Dados enviados para a VIEW */
+    private array $data = [];
 
-    /** @var array|string|null $dados Recebe os dados que devem ser enviados para a VIEW */
-    private array|string|null $id = null;
-
-    /**
-     * Método principal que gerencia a geração de compras.
-     *
-     * Este método é chamado para processar a geração de uma nova compra. Ele verifica a validade do token CSRF,
-     * valida os dados do formulário e, se tudo estiver correto, gera a compra. Caso contrário, carrega a
-     * visualização de geração de compra com mensagens de erro.
-     * 
-     * @return void
-     */
-    public function index(int $orderId)
+    public function index(int|string $orderId): void
     {
-        $this->id = $orderId;
+        $orderId = (int) $orderId;
+        $userId = (int) $_SESSION['user_id'];
 
-        // Receber os dados do formulário de cadastro de pedido
-        $this->data['form'] = filter_input_array(INPUT_POST, FILTER_UNSAFE_RAW);
+        $loaded = (new PurchaseOrderGenerationService())->load($orderId, $userId);
 
+        if (isset($loaded['error'])) {
 
-        // Acessa o IF se existir o CSRF e for válido o CSRF
-        if (isset($this->data['form']['csrf_token']) and CSRFHelper::validateCSRFToken('form_generate_purchasing', $this->data['form']['csrf_token'])) {
-        } else {
-            // Chamar o método carregar a view
-            $this->viewPurchasing();
+            if (!empty($loaded['log'])) {
+                GenerateLog::generateLog("error", "Tentativa de gerar compra de pedido sem acesso", [
+                    'user_id' => $userId,
+                    'order_id' => $orderId,
+                ]);
+            }
+
+            $_SESSION['error'] = $loaded['error'];
+            header("Location: {$_ENV['URL_ADM']}list-orders");
+            return;
         }
+
+        $this->data['getOrder'] = $loaded['order'];
+        $this->data['items'] = $loaded['items'];
+
+        // Prazo de entrega sugerido: a previsão de recebimento do pedido, se ainda não passou
+        $expected = $loaded['order']['expected_receipt_date'] ?? null;
+
+        $this->data['form'] = [
+            'expected_receipt_date' => ($expected && date('Y-m-d', strtotime($expected)) >= date('Y-m-d'))
+                ? date('d/m/Y', strtotime($expected))
+                : '',
+            'service' => $loaded['order']['service'] ?? '',
+            'delivery_address' => $loaded['order']['project_adrress'] ?? '',
+        ];
+
+        self::loadView($this->data);
     }
 
     /**
-     * Carregar a visualização de geração de compra.
-     * 
-     * Este método configura os dados necessários e carrega a view para a geração de uma nova compra.
-     * 
-     * @return void
+     * Carregar a tela (também usada pelo CreatePurchasingQuote ao voltar com erro).
      */
-    private function viewPurchasing(): void
+    public static function loadView(array $data): void
     {
-        // Instanciar o repositório para preencher os selects.
-        $getOrder = new OrdersRepository();
-        $this->data['getOrder'] = $getOrder->getOrder($this->id);
+        $data['getPaymentsSelect'] = (new PaymentMethodsRepository())->getAllPaymentSelect();
+        $data['getAllSuppliersSelectActive'] = (new SuppliersRepository())->getAllSuppliersSelectActive();
 
-        // Instanciar o repositório para preencher os selects.
-        $getPaymentsSelect = new PaymentMethodsRepository();
-        $this->data['getPaymentsSelect'] = $getPaymentsSelect->getAllPaymentSelect();
-
-        // Instanciar o repositório para preencher os selects.
-        $getItems = new OrdersRepository();
-        $this->data['getItems'] = $getItems->getItems($this->id);
-
-        // Instanciar o repositório para preencher os selects.
-        $getAllSuppliersSelectActive = new SuppliersRepository();
-        $this->data['getAllSuppliersSelectActive'] = $getAllSuppliersSelectActive->getAllSuppliersSelectActive();
-
-        // Configurar os elementos da página
         $pageElements = [
             'title_head' => "Gerar Compra",
             'menu' => "list-purchasings",
             'buttonPermissions' => ["ListPurchasings"],
         ];
 
-        $pageLayoutService = new PageLayoutService();
-        $this->data = array_merge($this->data, $pageLayoutService->configurePageElements($pageElements));
+        $data = array_merge($data, (new PageLayoutService())->configurePageElements($pageElements));
 
-        // Carregar a VIEW
-        $loadView = new LoadViewService("admsDaman/Views/purchasing/generate", $this->data);
+        $loadView = new LoadViewService("admsDaman/Views/purchasing/generate", $data);
         $loadView->loadView();
     }
 }

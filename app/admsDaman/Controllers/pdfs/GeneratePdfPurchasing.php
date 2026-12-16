@@ -4,6 +4,7 @@ namespace App\admsDaman\Controllers\pdfs;
 
 use App\admsDaman\Helpers\GenerateLog;
 use App\admsDaman\Helpers\GeneratePdfHelper;
+use App\admsDaman\Controllers\Services\PurchaseOrderSignatureService;
 use App\admsDaman\Models\Repository\GeneratePdfPurchasingRepository;
 
 class GeneratePdfPurchasing
@@ -53,19 +54,63 @@ class GeneratePdfPurchasing
 
     private function generatePdf($data, $items): bool
     {
-        $dataPdf  = $data;
+        // Monta o nome do arquivo aqui
+        $fileName = 'ORDEM_DE_COMPRA-' . $data['id'] . '-OS' . $data['project_id'] . '-' . date('d-m-Y');
+
+        // Compra cancelada (status 2): "CANCELADA" repetido nas duas bordas compridas da folha
+        $isCanceled = (int) ($data['purchasing_status_id'] ?? 0) === 2;
+
+        /*
+         * OC assinada digitalmente: entregar SEMPRE o arquivo assinado guardado
+         * (documento assinado não pode ser regerado: qualquer mudança invalida a assinatura).
+         * Se a OC foi cancelada, o assinado continua arquivado e aqui sai uma cópia de
+         * consulta, sem assinatura, com a marca "CANCELADA".
+         */
+        $signature = (new PurchaseOrderSignatureService())->getSignature((int) $data['id']);
+
+        if ($signature && !$isCanceled) {
+
+            $absolutePath = PurchaseOrderSignatureService::absolutePath($signature['file_path']);
+
+            if (is_file($absolutePath) && hash_file('sha256', $absolutePath) === $signature['file_hash']) {
+                GeneratePdfHelper::streamFile($absolutePath, $fileName . '-ASSINADA');
+                return true;
+            }
+
+            // Arquivo sumiu ou foi alterado: não entregar como se fosse o assinado
+            GenerateLog::generateLog("error", "PDF assinado da compra ausente ou alterado", [
+                'purchasing_id' => (int) $data['id'],
+                'file' => $signature['file_path'],
+            ]);
+        }
+
+        // Sem arquivo assinado: PDF como antes (linhas para assinatura à mão)
+        $html_data = self::renderHtml($data, $items);
+
+        if ($isCanceled) {
+            $fileName .= '-CANCELADA';
+        }
+
+        $generatePdf = new GeneratePdfHelper();
+        $generatePdf->generatePdfHelper($html_data, $fileName, $isCanceled ? 'CANCELADA' : null);
+
+        return true;
+    }
+
+    /**
+     * HTML da OC (modelo Views/pdfs/viewpdf.php).
+     *
+     * @param array|null $signatureStamp Dados do selo de assinatura digital; null = linhas
+     *                                   para assinatura à mão (como era antes)
+     */
+    public static function renderHtml(array $data, array $items, ?array $signatureStamp = null): string
+    {
+        $dataPdf = $data;
         $itemsPdf = $items;
 
         ob_start();
         require __DIR__ . '/../../Views/pdfs/viewpdf.php';
-        $html_data = ob_get_clean();
 
-        // Monta o nome do arquivo aqui
-        $fileName = 'ORDEM_DE_COMPRA-' . $data['id'] . '-OS' . $data['project_id'] . '-' . date('d-m-Y');
-
-        $generatePdf = new GeneratePdfHelper();
-        $generatePdf->generatePdfHelper($html_data, $fileName);
-
-        return true;
+        return (string) ob_get_clean();
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\admsDaman\Controllers\Services;
 
+use App\admsDaman\Helpers\NormalizeDecimal;
 use App\admsDaman\Models\Repository\CategoriesRepository;
 use App\admsDaman\Models\Repository\OrdersRepository;
 use App\admsDaman\Models\Repository\ProjectsRepository;
@@ -178,23 +179,56 @@ class OrderCommentService
             // 🔥 UPDATE
             foreach ($fieldsToCheck as $field => $label) {
 
+                // Campo que não veio no formulário (ex.: quantidade locada num pedido
+                // de compra) não foi editado: não há o que comparar
+                if (!array_key_exists($field, $item)) {
+                    continue;
+                }
+
                 $oldValue = $oldItem[$field] ?? null;
                 $newValue = $item[$field] ?? null;
 
-                if ((string)$oldValue !== (string)$newValue) {
+                if ($field === 'description') {
 
-                    $changes[] = [
-                        'order_id' => $this->data['id'],
-                        'user_id' => $userId,
-                        'type' => 'auto',
-                        'action' => 'update_item',
-                        'field' => $label,
-                        'old_value' => $oldValue,
-                        'new_value' => $newValue,
-                        'comment' => null,
-                        'item_id' => $item['item_id']
-                    ];
+                    // A descrição é gravada em MAIÚSCULAS: diferença só de maiúscula/minúscula
+                    // ou de espaços nas pontas não é alteração
+                    $oldText = mb_strtoupper(trim((string) $oldValue), 'UTF-8');
+                    $newText = mb_strtoupper(trim((string) $newValue), 'UTF-8');
+
+                    if ($oldText === $newText) {
+                        continue;
+                    }
+
+                    $oldValue = $oldText;
+                    $newValue = $newText;
+
+                } else {
+
+                    // Números: o banco guarda "4.00" e a tela mostra "4" ou "19,00".
+                    // Comparar como texto registrava alteração sem nada ter mudado.
+                    $oldNumber = round(NormalizeDecimal::parse($oldValue) ?? 0.0, 2);
+                    $newNumber = round(NormalizeDecimal::parse($newValue) ?? 0.0, 2);
+
+                    if (abs($oldNumber - $newNumber) < 0.005) {
+                        continue;
+                    }
+
+                    // Guardar no formato do banco (ponto decimal), que é o que o histórico lê
+                    $oldValue = number_format($oldNumber, 2, '.', '');
+                    $newValue = number_format($newNumber, 2, '.', '');
                 }
+
+                $changes[] = [
+                    'order_id' => $this->data['id'],
+                    'user_id' => $userId,
+                    'type' => 'auto',
+                    'action' => 'update_item',
+                    'field' => $label,
+                    'old_value' => $oldValue,
+                    'new_value' => $newValue,
+                    'comment' => null,
+                    'item_id' => $item['item_id']
+                ];
             }
         }
 
@@ -347,14 +381,21 @@ class OrderCommentService
         $field = $fieldNames[$c['field']] ?? $c['field'];
 
         if ($field == 'valor unitário') {
-            $oldValue = number_format((float)$c['old_value'] ?? 0, 2, ',', '.');
-            $newValue = number_format((float)$c['new_value'] ?? 0, 2, ',', '.');
+            $oldValue = NormalizeDecimal::toInput($c['old_value'] ?? 0) ?: '0,00';
+            $newValue = NormalizeDecimal::toInput($c['new_value'] ?? 0) ?: '0,00';
 
-            return $c['user_buyer'] . ", alterou {$field} de  {$oldValue} para {$newValue}";
-        } else {
-            $qtyOld = $c['old_value'] ?? 0;
-            return  $c['user_buyer'] . ", alterou {$field} de {$qtyOld} para {$c['new_value']}";
+            return $c['user_buyer'] . ", alterou {$field} de {$oldValue} para {$newValue}";
         }
+
+        if ($field == 'descrição') {
+            return $c['user_buyer'] . ", alterou {$field} de {$c['old_value']} para {$c['new_value']}";
+        }
+
+        // Quantidades: "4.00" aparece como "4" e "2.50" como "2,5"
+        $qtyOld = NormalizeDecimal::toInput($c['old_value'] ?? 0, true) ?: '0';
+        $qtyNew = NormalizeDecimal::toInput($c['new_value'] ?? 0, true) ?: '0';
+
+        return $c['user_buyer'] . ", alterou {$field} de {$qtyOld} para {$qtyNew}";
     }
 
     private function formatUpdateStatus(array $c): string

@@ -41,6 +41,8 @@ class LoginThrottleService extends DbConnection
     public const LIMITS = [
         'login' => [5, 20, 15],
         'forgot_password' => [3, 10, 60],
+        // Senha pedida para aprovar e assinar a OC (por usuário, por IP, janela)
+        'sign_purchasing' => [5, 20, 15],
     ];
 
 

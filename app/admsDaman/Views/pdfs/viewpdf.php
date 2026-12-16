@@ -451,6 +451,27 @@ if (!file_exists($logoPath)) {
         esta Ordem de Compra, renunciando-se a qualquer outro, por mais privilegiado que seja.</p>
 
 
+    <?php if (!empty($signatureStamp)): ?>
+    <?php
+    /*
+     * OC assinada digitalmente: selo no lugar das linhas de assinatura à mão.
+     * A assinatura em si fica no arquivo (painel "Assinaturas" do Adobe);
+     * este texto só a torna visível na folha impressa.
+     */
+    $stamp = static fn ($value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+    ?>
+    <table style="width: 190mm; margin: 14px auto 0; border: 1px solid #198754; border-collapse: collapse;">
+        <tr>
+            <td style="padding: 8px 10px; font-size: 10px; line-height: 1.5;">
+                <strong style="font-size: 11px; color: #198754;">DOCUMENTO ASSINADO DIGITALMENTE</strong><br>
+                <?= $stamp($signatureStamp['holder']) ?> &middot; CNPJ <?= $stamp($signatureStamp['cnpj']) ?><br>
+                Certificado digital ICP-Brasil (e-CNPJ)<br>
+                Aprovado por <strong><?= $stamp($signatureStamp['approved_by']) ?></strong> em <?= $stamp($signatureStamp['signed_at']) ?><br>
+                Para conferir a assinatura, abra o PDF no Adobe Acrobat Reader (painel Assinaturas) ou em validar.iti.gov.br
+            </td>
+        </tr>
+    </table>
+    <?php else: ?>
     <table class="assinaturas">
         <tr>
             <td class="autorized" colspan="2">Autorizado por</td>
@@ -460,6 +481,7 @@ if (!file_exists($logoPath)) {
             <td>__________________________<br>Emanoel Duarte</td>
         </tr>
     </table>
+    <?php endif; ?>
 
     <div class="footer">
         Belém-PA – Foro da Comarca de Belém – FQ-70 Rev.01

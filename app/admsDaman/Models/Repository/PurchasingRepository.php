@@ -390,6 +390,7 @@ class PurchasingRepository extends DbConnection
                 $sql = 'INSERT INTO adms_daman_purchasing_items 
             (
                 adms_daman_purchasing_id,
+                adms_daman_order_item_id,
                 description,
                 adms_daman_measurement_units_id,
                 purchased_quantity,
@@ -399,6 +400,7 @@ class PurchasingRepository extends DbConnection
             VALUES
             (
                 :adms_daman_purchasing_id,
+                :adms_daman_order_item_id,
                 :description,
                 :adms_daman_measurement_units_id,
                 :purchased_quantity,
@@ -412,6 +414,15 @@ class PurchasingRepository extends DbConnection
                     ':adms_daman_purchasing_id',
                     $purchasingId,
                     PDO::PARAM_INT
+                );
+
+                // Vínculo com o item do pedido de origem (vem da cotação; NULL nas antigas)
+                $orderItemId = !empty($item['adms_daman_order_item_id']) ? (int) $item['adms_daman_order_item_id'] : null;
+
+                $stmt->bindValue(
+                    ':adms_daman_order_item_id',
+                    $orderItemId,
+                    $orderItemId ? PDO::PARAM_INT : PDO::PARAM_NULL
                 );
 
                 $stmt->bindValue(
